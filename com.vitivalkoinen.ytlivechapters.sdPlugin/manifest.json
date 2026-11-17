@@ -1,0 +1,59 @@
+{
+	"Name": "YT Live Chapters",
+	"Version": "0.1.0.0",
+	"Author": "vitivalkoinen",
+	"Actions": [
+		{
+			"Name": "Mark",
+			"UUID": "com.vitivalkoinen.ytlivechapters.mark",
+			"Icon": "imgs/actions/mark/icon",
+			"Tooltip": "配信中の現在位置をチャプター候補として記録します。",
+			"PropertyInspectorPath": "ui/settings.html",
+			"Controllers": ["Keypad"],
+			"States": [
+				{
+					"Image": "imgs/actions/mark/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		},
+		{
+			"Name": "Publish",
+			"UUID": "com.vitivalkoinen.ytlivechapters.publish",
+			"Icon": "imgs/actions/publish/icon",
+			"Tooltip": "記録したチャプターをアーカイブの概要欄へ書き込みます。",
+			"PropertyInspectorPath": "ui/settings.html",
+			"Controllers": ["Keypad"],
+			"States": [
+				{
+					"Image": "imgs/actions/publish/key",
+					"TitleAlignment": "middle"
+				}
+			]
+		}
+	],
+	"Category": "YT Live Chapters",
+	"CategoryIcon": "imgs/plugin/category-icon",
+	"CodePath": "bin/plugin.js",
+	"Description": "YouTube Live の配信中にタイムスタンプを記録し、アーカイブの概要欄へチャプターとして追記します。",
+	"Icon": "imgs/plugin/marketplace",
+	"SDKVersion": 3,
+	"Software": {
+		"MinimumVersion": "7.1"
+	},
+	"OS": [
+		{
+			"Platform": "mac",
+			"MinimumVersion": "12"
+		},
+		{
+			"Platform": "windows",
+			"MinimumVersion": "10"
+		}
+	],
+	"Nodejs": {
+		"Version": "24",
+		"Debug": "enabled"
+	},
+	"UUID": "com.vitivalkoinen.ytlivechapters"
+}

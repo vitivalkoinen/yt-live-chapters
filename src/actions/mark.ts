@@ -1,0 +1,72 @@
+import streamDeck, { action, type KeyDownEvent, SingletonAction, type WillAppearEvent } from "@elgato/streamdeck";
+
+import { formatTimestamp } from "../chapters";
+import { loadConfig } from "../config";
+import { CACHE_MAX_AGE_MS, resolveLive } from "../live";
+import { errorMessage, reportStatus } from "../status";
+import { latestSession, type Session, updateSession } from "../store";
+import { computeOffsetSec } from "../timing";
+
+/**
+ * 押した瞬間の配信上の位置をチャプター候補として記録する。
+ * 仕様: docs/spec/actions.md
+ */
+@action({ UUID: "com.vitivalkoinen.ytlivechapters.mark" })
+export class MarkAction extends SingletonAction {
+	override async onWillAppear(ev: WillAppearEvent): Promise<void> {
+		if (!ev.action.isKey()) return;
+		const s = await latestSession().catch(() => null);
+		const recent = s && Date.now() - Date.parse(s.lastConfirmedAt) < CACHE_MAX_AGE_MS;
+		await ev.action.setTitle(recent ? keyTitle(s) : "");
+	}
+
+	override async onKeyDown(ev: KeyDownEvent): Promise<void> {
+		// API 呼び出しより前に時刻を取る
+		const pressAt = Date.now();
+		try {
+			const cfg = await loadConfig();
+			const live = await resolveLive(cfg, (m) => streamDeck.logger.warn(m));
+			const t = computeOffsetSec({
+				pressAt,
+				clockSkewMs: live.clockSkewMs,
+				actualStartMs: Date.parse(live.actualStartTime),
+				rewindSec: cfg.rewindSec,
+				delaySec: cfg.delaySec,
+			});
+			const nowIso = new Date().toISOString();
+			const s = await updateSession(
+				live.broadcastId,
+				() => ({
+					broadcastId: live.broadcastId,
+					title: live.title,
+					actualStartTime: live.actualStartTime,
+					marks: [],
+					publishedBlock: null,
+					lastConfirmedAt: nowIso,
+				}),
+				(s) => {
+					s.marks.push({ t, label: "" });
+					if (live.confirmed) {
+						s.title = live.title;
+						s.actualStartTime = live.actualStartTime;
+						s.lastConfirmedAt = nowIso;
+					}
+				},
+			);
+			const title = keyTitle(s);
+			await Promise.all([...this.actions].map((a) => (a.isKey() ? a.setTitle(title) : undefined)));
+			if (ev.action.isKey()) await ev.action.showOk();
+			await reportStatus(`Mark ${formatTimestamp(t)}（${s.marks.length} 件目${live.confirmed ? "" : "・キャッシュ使用"}）`);
+		} catch (e) {
+			streamDeck.logger.error(e);
+			if (ev.action.isKey()) await ev.action.showAlert();
+			await reportStatus(`Mark 失敗: ${errorMessage(e)}`);
+		}
+	}
+}
+
+function keyTitle(s: Session | null): string {
+	if (!s || s.marks.length === 0) return "";
+	const last = s.marks[s.marks.length - 1];
+	return `${s.marks.length}\n${formatTimestamp(last.t)}`;
+}

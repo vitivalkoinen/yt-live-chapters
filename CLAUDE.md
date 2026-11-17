@@ -1,0 +1,71 @@
+# CLAUDE.md
+
+YouTube Live の配信中に Stream Deck のボタンでタイムスタンプを記録し、配信後にアーカイブの概要欄へ
+チャプターとして書き込む Stream Deck プラグイン（SDK v3 / TypeScript / rollup）。
+
+## 開発の進め方（TDD・エージェント分担）
+
+機能の追加・変更は、次の順でサブエージェント（`.claude/agents/`）に任せる。メインのエージェントは指揮役で、
+各段階の結果を確認して次に渡す。自分でまとめて実装しない。
+
+| 段階 | エージェント | 触ってよい場所 | 終わりの条件 |
+| --- | --- | --- | --- |
+| 1. 設計 | `designer` | `docs/spec/` | 仕様と「テストすべき振る舞い」の一覧ができた |
+| 2. テスト作成（red） | `test-writer` | `test/` | 新しいテストが期待どおりの理由で失敗する |
+| 3. 実装（green → refactor） | `implementer` | `src/`, `*.sdPlugin/`, `scripts/` | `npm run typecheck && npm test && npm run build` が通る |
+
+- 段階の途中で仕様の不足・矛盾が見つかったら、その場で埋めずに 1 に戻す。
+- 利用者向けの説明（`README.md`, `docs/*.md`）は、利用者から見た動作や手順が変わったときに更新する。
+- 小さな誤字修正やドキュメントだけの変更は、この流れを通さなくてよい。
+
+## ドキュメントの置き場所
+
+| 場所 | 対象 | 内容 |
+| --- | --- | --- |
+| `README.md` | 利用者 | 概要、インストール、使い方の要点 |
+| `docs/*.md` | 利用者 | 詳しい手順（Google Cloud の設定、キャリブレーションなど） |
+| `docs/spec/` | 開発者 | 開発仕様。**動作の正はここ**。目次は `docs/spec/README.md` |
+
+## コマンド
+
+```sh
+npm run build      # rollup → com.vitivalkoinen.ytlivechapters.sdPlugin/bin/plugin.js
+npm run typecheck  # tsc --noEmit
+npm test           # node --test（Node の型ストリッピングで test/*.test.ts を直接実行）
+npm run deploy     # build + scripts/deploy.sh（WSL → Windows の Plugins フォルダへ rsync + 再起動ディープリンク）
+npx streamdeck validate com.vitivalkoinen.ytlivechapters.sdPlugin   # manifest の検証
+```
+
+## 構成
+
+```
+src/plugin.ts          エントリ。アクション登録と PI からのメッセージ処理
+src/config.ts          global settings の型・既定値・パース
+src/timing.ts          時刻計算（純粋関数）
+src/chapters.ts        チャプターの正規化・整形・概要欄マージ（純粋関数）
+src/live.ts            配信中の配信の特定とキャッシュへのフォールバック
+src/store.ts           データフォルダ（token.json / sessions/*.json）
+src/status.ts          PI への状態送信
+src/youtube/oauth.ts   ループバック + PKCE、トークン更新
+src/youtube/api.ts     liveBroadcasts.list / videos.list / videos.update
+src/actions/{mark,publish}.ts
+test/*.test.ts         ユニットテスト
+com.vitivalkoinen.ytlivechapters.sdPlugin/  manifest.json, ui/settings.html, imgs/
+```
+
+## 規約・注意
+
+- 純粋なロジックは副作用の無いモジュールに置き、SDK・fs・fetch を持ち込まない。
+- テストは `../src/xxx.ts` のように拡張子付きで import する（Node の型ストリッピング）。`src/` 内の import は拡張子なし。
+  デコレーターを使うモジュール（`src/actions/*`）はテストから直接 import できない。
+- **プラグインから global settings を書き込まない。** sdpi-components の書き戻しと競合するため。トークンは `token.json`。
+- `videos.update part=snippet` は snippet 全置換。title / categoryId / tags / 言語を必ず送り返す。
+- ログレベルは `info`。トークンなどの秘密情報をログに出さない。
+
+## 開発環境
+
+- WSL2 で開発し、Stream Deck は Windows 側（`/mnt/c/Users/viti/AppData/Roaming/Elgato/StreamDeck/`）。
+- Stream Deck のログ: `.../StreamDeck/logs/StreamDeck.log`、プラグインのログ: `.../Plugins/<uuid>.sdPlugin/logs/`。
+- 再起動ディープリンク `streamdeck://plugins/restart/<uuid>` は Stream Deck の **開発者モードが有効なときだけ** 動く
+  （無効だとログに `Feature only enabled in developer mode`）。新規プラグインの初回読み込みには Stream Deck アプリの再起動が必要。
+- 画像（`imgs/`）は SDK テンプレートの仮画像。
