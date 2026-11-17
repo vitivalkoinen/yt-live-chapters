@@ -23,6 +23,8 @@
 5. 表示中の全 Mark キーのタイトルを `<記録数>\n<最後の時刻>` にして、押したキーで showOk。
    PI の状態は `Mark <時刻>（<n> 件目<fallbackNote(live)>）`（下記）。
 6. Publish キーの状態表示を判定し直す（[publish-state.md](publish-state.md)）。失敗したとき（手順 2 で中止など）は要らない。
+7. 手順 4 で新しいセッションを作ったときだけ、古いセッションを削除する（`pruneSessions({ protect: [broadcastId] })`。
+   [storage.md](storage.md#古いセッションの削除新しい-20-件だけ残す)）。削除に失敗しても Mark は成功のまま（ログに warn）。
 
 キーが表示されたとき（onWillAppear）は、最新セッションが 12 時間以内に確認されたものならそのタイトルを出す。
 
