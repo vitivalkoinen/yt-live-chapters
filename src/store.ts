@@ -26,6 +26,8 @@ export type StoredToken = {
 	/** access_token の有効期限 (epoch ms) */
 	expires_at: number;
 	scope?: string;
+	/** このトークンを発行したクライアントの ID。古い token.json には無い */
+	client_id?: string;
 };
 
 export function dataDir(): string {

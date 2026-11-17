@@ -6,7 +6,9 @@ import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 
+import { CLIENT_ERROR_MESSAGES, type ClientCredentials, type OAuthClient, resolveClient, tokenMatchesClient } from "../client";
 import type { Config } from "../config";
+import { EMBEDDED_CLIENT } from "../embedded-client";
 import { deleteToken, loadToken, saveToken, type StoredToken } from "../store";
 
 export const SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
@@ -21,6 +23,13 @@ export class NotLoggedInError extends Error {
 		super(message);
 		this.name = "NotLoggedInError";
 	}
+}
+
+/** 詳細設定（cfg）と埋め込みから使うクライアントを決める。決まらなければ makeError(文言) を投げる。 */
+function clientOrThrow(cfg: Config, embedded: ClientCredentials, makeError: (msg: string) => Error): OAuthClient {
+	const r = resolveClient(cfg, embedded);
+	if (!r.ok) throw makeError(CLIENT_ERROR_MESSAGES[r.error]);
+	return r.client;
 }
 
 const b64url = (buf: Buffer) => buf.toString("base64url");
@@ -55,18 +64,22 @@ let pendingLogin: Promise<void> | null = null;
 /**
  * ブラウザでログインさせ、トークンを token.json に保存する。
  * @param openUrl ブラウザで URL を開く関数（streamDeck.system.openUrl）
+ * @param embedded ビルド時に埋め込まれたクライアント（テストでは差し替える）
  */
-export function login(cfg: Config, openUrl: (url: string) => Promise<void>): Promise<void> {
-	if (!cfg.clientId || !cfg.clientSecret) {
-		return Promise.reject(new Error("client ID / client secret が未設定です"));
+export function login(cfg: Config, openUrl: (url: string) => Promise<void>, embedded: ClientCredentials = EMBEDDED_CLIENT): Promise<void> {
+	let client: OAuthClient;
+	try {
+		client = clientOrThrow(cfg, embedded, (msg) => new Error(msg));
+	} catch (e) {
+		return Promise.reject(e);
 	}
-	pendingLogin ??= doLogin(cfg, openUrl).finally(() => {
+	pendingLogin ??= doLogin(client, openUrl).finally(() => {
 		pendingLogin = null;
 	});
 	return pendingLogin;
 }
 
-async function doLogin(cfg: Config, openUrl: (url: string) => Promise<void>): Promise<void> {
+async function doLogin(client: OAuthClient, openUrl: (url: string) => Promise<void>): Promise<void> {
 	const verifier = b64url(randomBytes(32));
 	const challenge = b64url(createHash("sha256").update(verifier).digest());
 	const state = b64url(randomBytes(16));
@@ -111,7 +124,7 @@ async function doLogin(cfg: Config, openUrl: (url: string) => Promise<void>): Pr
 
 		const authUrl = new URL(AUTH_URL);
 		authUrl.search = new URLSearchParams({
-			client_id: cfg.clientId,
+			client_id: client.clientId,
 			redirect_uri: redirectUri,
 			response_type: "code",
 			scope: SCOPE,
@@ -125,8 +138,8 @@ async function doLogin(cfg: Config, openUrl: (url: string) => Promise<void>): Pr
 
 		const code = await codePromise;
 		const tok = await postToken({
-			client_id: cfg.clientId,
-			client_secret: cfg.clientSecret,
+			client_id: client.clientId,
+			client_secret: client.clientSecret,
 			code,
 			code_verifier: verifier,
 			grant_type: "authorization_code",
@@ -138,6 +151,7 @@ async function doLogin(cfg: Config, openUrl: (url: string) => Promise<void>): Pr
 			refresh_token: tok.refresh_token,
 			expires_at: Date.now() + tok.expires_in * 1000,
 			scope: tok.scope,
+			client_id: client.clientId,
 		});
 	} finally {
 		server.close();
@@ -147,23 +161,30 @@ async function doLogin(cfg: Config, openUrl: (url: string) => Promise<void>): Pr
 
 let pendingRefresh: Promise<StoredToken> | null = null;
 
-/** 有効な access token を返す。期限が近ければ refresh token で更新する。 */
-export async function getAccessToken(cfg: Config): Promise<string> {
+/**
+ * 有効な access token を返す。期限が近ければ refresh token で更新する。
+ * トークンの発行元が今のクライアントと違えば未ログイン扱い（token.json は消さない）。
+ */
+export async function getAccessToken(cfg: Config, embedded: ClientCredentials = EMBEDDED_CLIENT): Promise<string> {
+	const client = clientOrThrow(cfg, embedded, (msg) => new NotLoggedInError(msg));
 	const tok = await loadToken();
 	if (!tok) throw new NotLoggedInError();
+	if (!tokenMatchesClient(tok, client.clientId)) {
+		throw new NotLoggedInError("OAuth クライアントが変わったため、もう一度ログインしてください");
+	}
 	if (tok.expires_at - REFRESH_MARGIN_MS > Date.now()) return tok.access_token;
 
-	pendingRefresh ??= refresh(cfg, tok).finally(() => {
+	pendingRefresh ??= refresh(client, tok).finally(() => {
 		pendingRefresh = null;
 	});
 	return (await pendingRefresh).access_token;
 }
 
-async function refresh(cfg: Config, tok: StoredToken): Promise<StoredToken> {
+async function refresh(client: OAuthClient, tok: StoredToken): Promise<StoredToken> {
 	try {
 		const res = await postToken({
-			client_id: cfg.clientId,
-			client_secret: cfg.clientSecret,
+			client_id: client.clientId,
+			client_secret: client.clientSecret,
 			refresh_token: tok.refresh_token,
 			grant_type: "refresh_token",
 		});
@@ -172,6 +193,8 @@ async function refresh(cfg: Config, tok: StoredToken): Promise<StoredToken> {
 			refresh_token: res.refresh_token ?? tok.refresh_token,
 			expires_at: Date.now() + res.expires_in * 1000,
 			scope: res.scope ?? tok.scope,
+			// 発行元は変わらないので元の値を保つ
+			client_id: tok.client_id,
 		};
 		await saveToken(next);
 		return next;
@@ -185,8 +208,12 @@ async function refresh(cfg: Config, tok: StoredToken): Promise<StoredToken> {
 	}
 }
 
-export async function isLoggedIn(): Promise<boolean> {
-	return (await loadToken()) !== null;
+/** クライアントが決まり、token.json があり、その発行元が今のクライアントのとき true。fetch しない。 */
+export async function isLoggedIn(cfg: Config, embedded: ClientCredentials = EMBEDDED_CLIENT): Promise<boolean> {
+	const r = resolveClient(cfg, embedded);
+	if (!r.ok) return false;
+	const tok = await loadToken();
+	return tok !== null && tokenMatchesClient(tok, r.client.clientId);
 }
 
 export async function logout(): Promise<void> {
