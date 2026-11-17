@@ -4,7 +4,7 @@ import { formatTimestamp } from "../chapters";
 import { loadConfig } from "../config";
 import { fallbackNote, isCacheFresh, markKeyImage, resolveLive } from "../live";
 import { errorMessage, reportStatus } from "../status";
-import { latestSession, type Session, updateSession } from "../store";
+import { latestSession, pruneSessions, type Session, updateSession } from "../store";
 import { computeOffsetSec } from "../timing";
 
 /**
@@ -37,17 +37,21 @@ export class MarkAction extends SingletonAction {
 				delaySec: cfg.delaySec,
 			});
 			const nowIso = new Date().toISOString();
+			let created = false;
 			const s = await updateSession(
 				live.broadcastId,
-				() => ({
-					broadcastId: live.broadcastId,
-					title: live.title,
-					actualStartTime: live.actualStartTime,
-					marks: [],
-					publishedBlock: null,
-					durationSec: null,
-					lastConfirmedAt: nowIso,
-				}),
+				() => {
+					created = true;
+					return {
+						broadcastId: live.broadcastId,
+						title: live.title,
+						actualStartTime: live.actualStartTime,
+						marks: [],
+						publishedBlock: null,
+						durationSec: null,
+						lastConfirmedAt: nowIso,
+					};
+				},
 				(s) => {
 					s.marks.push({ t, label: "" });
 					if (live.confirmed) {
@@ -69,6 +73,12 @@ export class MarkAction extends SingletonAction {
 			this.onMarked();
 			if (ev.action.isKey()) await ev.action.showOk();
 			await reportStatus(`Mark ${formatTimestamp(t)}（${s.marks.length} 件目${fallbackNote(live)}）`);
+			// 新しいセッションを作ったときだけ、古いセッションを削除する（失敗しても Mark は成功のまま）
+			if (created) {
+				await pruneSessions({ protect: [live.broadcastId], log: (m) => streamDeck.logger.warn(m) }).catch((e) =>
+					streamDeck.logger.warn(`セッションの削除に失敗: ${errorMessage(e)}`),
+				);
+			}
 		} catch (e) {
 			streamDeck.logger.error(e);
 			if (ev.action.isKey()) await ev.action.showAlert();

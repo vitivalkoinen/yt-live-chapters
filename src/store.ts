@@ -2,11 +2,12 @@
  * データフォルダ（トークン・セッション JSON）の読み書き。
  * 仕様: docs/spec/storage.md
  */
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import type { Mark } from "./chapters";
+import { sessionFilesToPrune, type SessionFileEntry } from "./session-prune";
 
 export type Session = {
 	broadcastId: string;
@@ -91,6 +92,61 @@ export function updateSession(broadcastId: string, init: () => Session, mutate: 
 		mutate(s);
 		await saveSession(s);
 		return s;
+	});
+}
+
+/** 残すセッションのファイル数 */
+export const SESSION_KEEP = 20;
+
+export type PruneOptions = {
+	/** 既定 SESSION_KEEP */
+	keep?: number;
+	/** 消さないファイルの broadcastId（拡張子なし） */
+	protect?: string[];
+	/** ファイルを消す。既定: unlink */
+	remove?: (file: string) => Promise<void>;
+	/** 失敗のログ。既定は何もしない（ファイル名とエラーコードだけを出す） */
+	log?: (msg: string) => void;
+};
+
+const errCode = (e: unknown): string => String((e as NodeJS.ErrnoException)?.code ?? "unknown");
+
+/** 古いセッションのファイルを消し、新しい keep 件を残す。reject しない。updateSession と同じキューで実行する。 */
+export function pruneSessions(opts: PruneOptions = {}): Promise<{ deleted: string[]; failed: string[] }> {
+	const { keep = SESSION_KEEP, protect = [], remove = (f: string) => unlink(f), log = () => {} } = opts;
+	return serialize(async () => {
+		const deleted: string[] = [];
+		const failed: string[] = [];
+		try {
+			const dir = sessionsDir();
+			let names: string[];
+			try {
+				names = await readdir(dir);
+			} catch (e) {
+				if (errCode(e) !== "ENOENT") log(`セッションフォルダを読めませんでした: ${errCode(e)}`);
+				return { deleted, failed };
+			}
+			const entries: SessionFileEntry[] = [];
+			for (const name of names) {
+				if (!name.endsWith(".json")) continue;
+				const s = await readJson<unknown>(path.join(dir, name)).catch(() => null);
+				if (s === null || typeof s !== "object" || Array.isArray(s)) continue;
+				entries.push({ name, actualStartTime: (s as { actualStartTime?: unknown }).actualStartTime });
+			}
+			for (const name of sessionFilesToPrune(entries, keep, protect.map((id) => `${id}.json`))) {
+				try {
+					await remove(path.join(dir, name));
+					deleted.push(name);
+				} catch (e) {
+					if (errCode(e) === "ENOENT") continue;
+					log(`セッションの削除に失敗: ${name} (${errCode(e)})`);
+					failed.push(name);
+				}
+			}
+		} catch (e) {
+			log(`セッションの削除に失敗: ${errCode(e)}`);
+		}
+		return { deleted, failed };
 	});
 }
 
