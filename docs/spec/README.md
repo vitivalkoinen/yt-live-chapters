@@ -16,6 +16,7 @@ YouTube Live の配信中に Stream Deck のボタンでタイムスタンプ（
 | ドキュメント | 内容 |
 | --- | --- |
 | [actions.md](actions.md) | Mark / Publish アクションの動作 |
+| [publish-state.md](publish-state.md) | Publish キーの状態表示（押せない / 反映できる / 反映済み）と判定し直すきっかけ |
 | [timing.md](timing.md) | 記録時刻の計算と遅延補正の考え方 |
 | [chapters.md](chapters.md) | チャプターの正規化・概要欄への書き込み規則 |
 | [youtube-api.md](youtube-api.md) | 使う API、クォータ、注意点 |

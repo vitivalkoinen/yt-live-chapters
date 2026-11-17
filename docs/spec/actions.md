@@ -19,6 +19,7 @@
 4. セッション JSON にマーク `{ t, label: "" }` を追加する。API で確認できたときだけ
    `title` / `actualStartTime` / `lastConfirmedAt` を更新する。書き込みは直列化され、連打しても失われない。
 5. 表示中の全 Mark キーのタイトルを `<記録数>\n<最後の時刻>` にして、押したキーで showOk。
+6. Publish キーの状態表示を判定し直す（[publish-state.md](publish-state.md)）。失敗したとき（手順 2 で中止など）は要らない。
 
 キーが表示されたとき（onWillAppear）は、最新セッションが 12 時間以内に確認されたものならそのタイトルを出す。
 
@@ -31,9 +32,15 @@
 3. `videos.list part=snippet,contentDetails`（1 unit）で現在の概要欄と長さを取る。
    - 動画が無い → 失敗。
    - `snippet.liveBroadcastContent === "live"`（まだ配信中）→ 失敗。
-4. マークを正規化・検証する（[chapters.md](chapters.md)）。条件を満たさなければ書き込まずに失敗。
+4. マークの形式を確かめ（`isValidMarks`。NG なら「セッションのマークの形式が正しくありません」で失敗）、
+   正規化・検証する（[chapters.md](chapters.md)）。条件を満たさなければ書き込まずに失敗。
 5. 概要欄にマージする。失敗条件（手で編集された、既存チャプターあり、5000 バイト超過）なら書き込まずに失敗。
 6. 内容が変わる場合だけ `videos.update part=snippet`（50 units）。
-7. セッションの `publishedBlock` に今回のブロックを保存し、showOk。
+7. セッションの `publishedBlock` に今回のブロックを、`durationSec` に手順 3 で得た動画の長さ（秒。
+   `parseIsoDuration` の結果。分からなければ `null`）を保存し、showOk。
+8. 成功・失敗のどちらでも、Publish キーの状態表示を判定し直す（[publish-state.md](publish-state.md)）。
 
 何度押しても同じ結果になる（冪等）。チャプター名を JSON で直して再度押せば、前回のブロックが置き換わる。
+
+キーの画像は「押せない / 反映できる / 反映済み」を示す（[publish-state.md](publish-state.md)）。
+判定はセッション JSON だけで行い、API は呼ばない。キーの表示時・Mark の後・Publish の後・JSON の手編集時に判定し直す。

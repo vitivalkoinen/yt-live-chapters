@@ -23,6 +23,23 @@
 
 正規化後に条件（3 つ以上など）を満たさなければ書き込まない（validateChapters）。
 
+## マークの形式の確認（isValidMarks）
+
+セッション JSON は手で編集されるので、`normalizeMarks` に渡す前に形式を確かめる。
+
+```ts
+export function isValidMarks(value: unknown): value is Mark[];
+```
+
+`true` になるのは、`value` が配列で、各要素が次をすべて満たすときだけ（空配列は `true`）:
+
+- `null` でないオブジェクト（配列は不可）
+- `t` が有限の数（`typeof t === "number" && Number.isFinite(t)`。負値は可。正規化で 0 になる）
+- `label` が文字列、または無い（`undefined`）か `null`（`normalizeMarks` は `label ?? ""` で扱う）
+
+それ以外（`marks` が無い・配列でない、`t` が文字列・`NaN`・`Infinity`、`label` が数など）は `false`。
+使う場所: Publish の手順 4（[actions.md](actions.md)）と、Publish キーの状態表示（[publish-state.md](publish-state.md)）。
+
 ## 表記（formatTimestamp）
 
 - 1 時間未満: `MM:SS`（例 `00:00`, `05:07`）
