@@ -6,17 +6,14 @@
 		<script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
 		<style>
 			#status { white-space: pre-wrap; font-size: 9pt; }
+			details.advanced { margin-top: 12px; }
+			details.advanced > summary { cursor: pointer; padding: 4px 0; }
+			details.advanced .note { font-size: 9pt; margin: 4px 0 8px; }
 		</style>
 	</head>
 
 	<body>
 		<!-- 仕様: docs/spec/settings.md。すべて global settings（Mark / Publish で共有） -->
-		<sdpi-item label="Client ID">
-			<sdpi-textfield setting="clientId" global></sdpi-textfield>
-		</sdpi-item>
-		<sdpi-item label="Client Secret">
-			<sdpi-password setting="clientSecret" global></sdpi-password>
-		</sdpi-item>
 		<sdpi-item label="ログイン">
 			<sdpi-button id="login">ログイン</sdpi-button>
 			<sdpi-button id="logout">ログアウト</sdpi-button>
@@ -36,6 +33,18 @@
 			<sdpi-button id="openDataDir">フォルダを開く</sdpi-button>
 		</sdpi-item>
 
+		<!-- 自分の OAuth クライアントを使う人だけが入力する。既定では折りたたむ -->
+		<details class="advanced">
+			<summary>詳細設定（任意）</summary>
+			<p class="note">自分の Google Cloud の OAuth クライアントを使う場合だけ入力。空なら内蔵のクライアントを使います</p>
+			<sdpi-item label="Client ID">
+				<sdpi-textfield setting="clientId" global></sdpi-textfield>
+			</sdpi-item>
+			<sdpi-item label="Client Secret">
+				<sdpi-password setting="clientSecret" global></sdpi-password>
+			</sdpi-item>
+		</details>
+
 		<script>
 			const client = SDPIComponents.streamDeckClient;
 			const send = (event) => client.send("sendToPlugin", { event });
@@ -44,10 +53,18 @@
 			document.getElementById("logout").addEventListener("click", () => send("logout"));
 			document.getElementById("openDataDir").addEventListener("click", () => send("openDataDir"));
 
+			const CLIENT_LABELS = {
+				embedded: "内蔵",
+				user: "詳細設定",
+				partial: "詳細設定が片方だけ入力されています",
+				none: "なし（詳細設定に入力してください）",
+			};
+
 			client.sendToPropertyInspector.subscribe((ev) => {
 				const p = ev.payload;
 				if (p?.event !== "status") return;
 				const lines = [p.loggedIn ? "ログイン済み" : "未ログイン"];
+				if (p.client in CLIENT_LABELS) lines.push(`クライアント: ${CLIENT_LABELS[p.client]}`);
 				if (p.message) lines.push(p.message);
 				if (p.dataDir) lines.push(`データ: ${p.dataDir}`);
 				document.getElementById("status").textContent = lines.join("\n");
