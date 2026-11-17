@@ -9,13 +9,15 @@ const BASE = "https://www.googleapis.com/youtube/v3";
 const TIMEOUT_MS = 10_000;
 
 export class YouTubeApiError extends Error {
-	constructor(
-		readonly status: number,
-		readonly reason: string | undefined,
-		message: string,
-	) {
+	// パラメータプロパティは Node の型ストリッピングで読めないので、明示して宣言する
+	readonly status: number;
+	readonly reason: string | undefined;
+
+	constructor(status: number, reason: string | undefined, message: string) {
 		super(message);
 		this.name = "YouTubeApiError";
+		this.status = status;
+		this.reason = reason;
 	}
 }
 
