@@ -9,11 +9,13 @@
 			"Icon": "imgs/actions/mark/icon",
 			"Tooltip": "配信中の現在位置をチャプター候補として記録します。",
 			"PropertyInspectorPath": "ui/settings.html",
-			"Controllers": ["Keypad"],
+			"Controllers": [
+				"Keypad"
+			],
 			"States": [
 				{
 					"Image": "imgs/actions/mark/key",
-					"TitleAlignment": "middle"
+					"TitleAlignment": "bottom"
 				}
 			]
 		},
@@ -23,7 +25,9 @@
 			"Icon": "imgs/actions/publish/icon",
 			"Tooltip": "記録したチャプターをアーカイブの概要欄へ書き込みます。",
 			"PropertyInspectorPath": "ui/settings.html",
-			"Controllers": ["Keypad"],
+			"Controllers": [
+				"Keypad"
+			],
 			"States": [
 				{
 					"Image": "imgs/actions/publish/key",
