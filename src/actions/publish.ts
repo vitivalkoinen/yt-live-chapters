@@ -3,7 +3,7 @@ import streamDeck, { action, type KeyDownEvent, SingletonAction, type WillAppear
 import { isValidMarks, mergeIntoDescription, normalizeMarks, renderBlock, validateChapters } from "../chapters";
 import { loadConfig } from "../config";
 import { errorMessage, reportStatus } from "../status";
-import { publishState, publishStateImage } from "../publish-state";
+import { nextLiveBroadcastId, PUBLISH_LIVE_MESSAGE, publishState, publishStateImage } from "../publish-state";
 import { createSessionWatcher } from "../session-watch";
 import { latestSession, sessionsDir, updateSession } from "../store";
 import { getVideo, parseIsoDuration, updateVideoSnippet } from "../youtube/api";
@@ -17,6 +17,8 @@ class PublishError extends Error {}
 @action({ UUID: "com.vitivalkoinen.ytlivechapters.publish" })
 export class PublishAction extends SingletonAction {
 	#busy = false;
+	/** Publish を押したら配信中だった配信の ID（メモリだけ。保存しない） */
+	#liveBroadcastId: string | null = null;
 	/** 最後に始めた再判定の通し番号 */
 	#refreshSeq = 0;
 	#watcher = createSessionWatcher({
@@ -42,7 +44,7 @@ export class PublishAction extends SingletonAction {
 			if (![...this.actions].length) return;
 			const session = await latestSession().catch(() => null);
 			if (seq !== this.#refreshSeq) return;
-			const image = publishStateImage(publishState(session));
+			const image = publishStateImage(publishState(session, this.#liveBroadcastId));
 			await Promise.all(
 				[...this.actions].map(async (a) => {
 					if (!a.isKey() || a.isInMultiAction()) return;
@@ -81,8 +83,10 @@ export class PublishAction extends SingletonAction {
 		if (!session) throw new PublishError("記録したセッションがありません");
 
 		const video = await getVideo(cfg, session.broadcastId);
+		const live = video?.snippet.liveBroadcastContent === "live";
+		this.#liveBroadcastId = nextLiveBroadcastId(this.#liveBroadcastId, { broadcastId: session.broadcastId, live });
 		if (!video) throw new PublishError(`動画 ${session.broadcastId} が見つかりません`);
-		if (video.snippet.liveBroadcastContent === "live") throw new PublishError("まだ配信中です。配信終了後に実行してください");
+		if (live) throw new PublishError(PUBLISH_LIVE_MESSAGE);
 
 		if (!isValidMarks(session.marks)) throw new PublishError("セッションのマークの形式が正しくありません");
 		const durationSec = parseIsoDuration(video.contentDetails?.duration);

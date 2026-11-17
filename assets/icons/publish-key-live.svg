@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <!-- Publish キー（配信中）: 赤い LIVE の帯。矢印なし・灰色にしない。文字はパス（線）で描く -->
+  <rect width="144" height="144" fill="#1a2230"/>
+  <rect x="14" y="42" width="116" height="60" rx="12" fill="#ff3b30"/>
+  <g fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <!-- L -->
+    <polyline points="28,56 28,88 42,88"/>
+    <!-- I -->
+    <line x1="56" y1="56" x2="56" y2="88"/>
+    <!-- V -->
+    <polyline points="68,56 80,88 92,56"/>
+    <!-- E -->
+    <polyline points="118,56 104,56 104,88 118,88"/>
+    <line x1="104" y1="72" x2="115" y2="72"/>
+  </g>
+</svg>
