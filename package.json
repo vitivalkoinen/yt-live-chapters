@@ -8,7 +8,7 @@
     "build": "rollup -c",
     "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.vitivalkoinen.ytlivechapters\"",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/**/*.test.ts\"",
+    "test": "node --import ./test/resolve-ts.mjs --test \"test/**/*.test.ts\"",
     "deploy": "npm run build && bash scripts/deploy.sh"
   },
   "dependencies": {
