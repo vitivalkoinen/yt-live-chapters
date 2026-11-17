@@ -10,7 +10,9 @@ const hasExtension = (spec) => /\.[cm]?[jt]sx?$|\.json$/.test(spec);
 registerHooks({
 	resolve(specifier, context, nextResolve) {
 		const relative = specifier.startsWith("./") || specifier.startsWith("../");
-		if (!relative || hasExtension(specifier) || !context.parentURL?.endsWith(".ts")) {
+		// 親がクエリ文字列付きで読み込まれていても（例: live.ts?instance=1）.ts とみなす
+		const parent = context.parentURL?.replace(/[?#].*$/, "");
+		if (!relative || hasExtension(specifier) || !parent?.endsWith(".ts")) {
 			return nextResolve(specifier, context);
 		}
 		try {
