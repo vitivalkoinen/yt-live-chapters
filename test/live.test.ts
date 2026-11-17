@@ -315,3 +315,162 @@ describe("モジュールのキャッシュはインスタンスごと（テス�
 		await assert.rejects(fresh.resolveLive(cfg, log));
 	});
 });
+
+describe("使用量の超過（isQuotaError）", () => {
+	const reasons = ["quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"];
+	let api: typeof import("../src/youtube/api.ts");
+	beforeEach(async () => {
+		api = await import("../src/youtube/api.ts");
+	});
+	for (const r of reasons) {
+		it(`403 ${r} は true`, () => assert.equal((api as any).isQuotaError(new api.YouTubeApiError(403, r, "m")), true));
+		it(`429 ${r} は true`, () => assert.equal((api as any).isQuotaError(new api.YouTubeApiError(429, r, "m")), true));
+	}
+	it("403 forbidden / insufficientPermissions / reason 無しは false", () => {
+		for (const r of ["forbidden", "insufficientPermissions", undefined]) {
+			assert.equal((api as any).isQuotaError(new api.YouTubeApiError(403, r, "m")), false, String(r));
+		}
+	});
+	it("401 quotaExceeded は false", () => assert.equal((api as any).isQuotaError(new api.YouTubeApiError(401, "quotaExceeded", "m")), false));
+	it("500 quotaExceeded は false", () => assert.equal((api as any).isQuotaError(new api.YouTubeApiError(500, "quotaExceeded", "m")), false));
+	it("TypeError・null・undefined・ただの Error は false", () => {
+		for (const e of [new TypeError("fetch failed"), null, undefined, new Error("x")]) {
+			assert.equal((api as any).isQuotaError(e), false);
+		}
+	});
+});
+
+describe("使用量の超過: キャッシュへのフォールバック", () => {
+	const sessionAt = (lastConfirmedAt: number) =>
+		writeSession({ broadcastId: "sess1", title: "セッション", actualStartTime: "2026-11-17T00:00:00Z", lastConfirmedAt: new Date(lastConfirmedAt).toISOString() });
+	for (const reason of ["quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"]) {
+		it(`403 ${reason} でメモリのキャッシュを confirmed=false・fallback=quota・元の clockSkewMs で返す`, async () => {
+			await confirmOnce("liveA", "2026-11-17T10:00:00Z", new Date(NOW + 10_000).toUTCString());
+			respond = apiError(403, reason);
+			const ctx = await live.resolveLive(cfg, log);
+			assert.equal(ctx.broadcastId, "liveA");
+			assert.equal(ctx.confirmed, false);
+			assert.equal(ctx.fallback, "quota");
+			assert.equal(ctx.clockSkewMs, 10_500);
+		});
+	}
+	it("メモリのキャッシュが無ければ 12 時間以内のセッションを fallback=quota・clockSkewMs=0 で返す", async () => {
+		await sessionAt(NOW - HOUR);
+		respond = apiError(403, "quotaExceeded");
+		const ctx = await live.resolveLive(cfg, log);
+		assert.equal(ctx.broadcastId, "sess1");
+		assert.equal(ctx.confirmed, false);
+		assert.equal(ctx.fallback, "quota");
+		assert.equal(ctx.clockSkewMs, 0);
+	});
+	it("ちょうど 12 時間前のセッションは使う", async () => {
+		await sessionAt(NOW - 12 * HOUR);
+		respond = apiError(403, "quotaExceeded");
+		const ctx = await live.resolveLive(cfg, log);
+		assert.equal(ctx.broadcastId, "sess1");
+	});
+	it("12 時間 + 1ms 前のセッションは使わず QuotaExceededError", async () => {
+		await sessionAt(NOW - 12 * HOUR - 1);
+		respond = apiError(403, "quotaExceeded");
+		await assert.rejects(live.resolveLive(cfg, log), (e: unknown) => {
+			assert.equal((e as Error).name, "QuotaExceededError");
+			return true;
+		});
+	});
+	it("キャッシュもセッションも無ければ QuotaExceededError（message・cause）", async () => {
+		respond = apiError(403, "quotaExceeded");
+		await assert.rejects(live.resolveLive(cfg, log), (e: unknown) => {
+			assert.equal((e as Error).name, "QuotaExceededError");
+			assert.ok(e instanceof (live as any).QuotaExceededError);
+			assert.equal((e as Error).message, (live as any).QUOTA_NO_CACHE_MESSAGE);
+			const cause = (e as { cause?: { name?: string; status?: number } }).cause;
+			assert.equal(cause?.name, "YouTubeApiError");
+			assert.equal(cause?.status, 403);
+			return true;
+		});
+	});
+	it("QUOTA_NO_CACHE_MESSAGE は仕様の文言", () => {
+		assert.equal(
+			(live as any).QUOTA_NO_CACHE_MESSAGE,
+			"YouTube API の 1 日の使用量の上限に達したため、配信の開始時刻を確認できず記録できませんでした。上限は日本時間の 17 時（米国の夏時間の間は 16 時）に戻ります",
+		);
+	});
+	it("403 forbidden はキャッシュがあっても YouTubeApiError(403) で失敗する（QuotaExceededError ではない）", async () => {
+		await confirmOnce();
+		respond = apiError(403, "forbidden");
+		await assert.rejects(live.resolveLive(cfg, log), isApiError(403));
+	});
+	it("ネットワーク断でキャッシュを使ったときは fallback=error", async () => {
+		await confirmOnce();
+		respond = networkError;
+		const ctx = await live.resolveLive(cfg, log);
+		assert.equal(ctx.fallback, "error");
+	});
+	it("5xx でセッションを使ったときも fallback=error", async () => {
+		await sessionAt(NOW - HOUR);
+		respond = apiError(503, "backendError");
+		const ctx = await live.resolveLive(cfg, log);
+		assert.equal(ctx.fallback, "error");
+	});
+	it("ネットワーク断でキャッシュが無ければ元のエラー（QuotaExceededError ではない）", async () => {
+		respond = networkError;
+		await assert.rejects(live.resolveLive(cfg, log), (e: unknown) => {
+			assert.notEqual((e as Error).name, "QuotaExceededError");
+			return true;
+		});
+	});
+	it("API で確認できたとき fallback は undefined", async () => {
+		const ctx = await confirmOnce();
+		assert.equal(ctx.fallback, undefined);
+	});
+	it("使用量の超過の後に API が通れば confirmed=true に戻る", async () => {
+		await confirmOnce();
+		respond = apiError(403, "quotaExceeded");
+		assert.equal((await live.resolveLive(cfg, log)).confirmed, false);
+		respond = activeOk("liveA");
+		const ctx = await live.resolveLive(cfg, log);
+		assert.equal(ctx.confirmed, true);
+		assert.equal(ctx.fallback, undefined);
+	});
+	it("使用量の超過で使ったキャッシュの fallback はメモリに残らない", async () => {
+		await confirmOnce();
+		respond = apiError(403, "quotaExceeded");
+		await live.resolveLive(cfg, log);
+		respond = networkError;
+		const ctx = await live.resolveLive(cfg, log);
+		assert.equal(ctx.broadcastId, "liveA");
+		assert.equal(ctx.fallback, "error");
+	});
+	it("切り替えたとき log が呼ばれ、文言に quota を含む", async () => {
+		await confirmOnce();
+		respond = apiError(403, "quotaExceeded");
+		await live.resolveLive(cfg, log);
+		assert.ok(logs.length >= 1);
+		assert.ok(logs.some((m) => m.includes("quota")));
+	});
+});
+
+describe("fallbackNote", () => {
+	const note = (c: unknown) => (live as any).fallbackNote(c) as string;
+	it("confirmed=true は空文字（fallback が付いていても）", () => {
+		assert.equal(note({ confirmed: true, title: "T" }), "");
+		assert.equal(note({ confirmed: true, fallback: "quota", title: "T" }), "");
+	});
+	it("quota は配信を確認できず記録した旨とタイトル", () => {
+		assert.equal(note({ confirmed: false, fallback: "quota", title: "T" }), "・YouTube の使用量の上限のため配信を確認できず、「T」に記録");
+	});
+	it("error・fallback 無しは ・キャッシュ使用", () => {
+		assert.equal(note({ confirmed: false, fallback: "error", title: "T" }), "・キャッシュ使用");
+		assert.equal(note({ confirmed: false, title: "T" }), "・キャッシュ使用");
+	});
+});
+
+describe("markKeyImage", () => {
+	const img = (c: unknown) => (live as any).markKeyImage(c);
+	it("confirmed=true は undefined（manifest の画像）", () => assert.equal(img({ confirmed: true }), undefined));
+	it("confirmed=false は警告の画像（fallback によらない）", () => {
+		for (const f of ["quota", "error", undefined]) {
+			assert.equal(img({ confirmed: false, fallback: f }), "imgs/actions/mark/key-warn@2x.png", String(f));
+		}
+	});
+});
