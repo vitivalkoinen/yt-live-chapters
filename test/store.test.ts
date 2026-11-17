@@ -18,6 +18,8 @@ import {
 	updateSession,
 	type Session,
 } from "../src/store.ts";
+// 新しい export は、未実装でも既存のテストを巻き込まないよう名前空間で参照する
+import * as storeModule from "../src/store.ts";
 
 let tmp: string;
 let savedXdg: string | undefined;
@@ -253,5 +255,104 @@ describe("durationSec", () => {
 			(s) => s.marks.push({ t: 1, label: "" }),
 		);
 		assert.equal(r.durationSec, 205);
+	});
+});
+
+describe("pruneSessions", () => {
+	const store = storeModule as any;
+	const ID = (i: number) => `s${String(i).padStart(2, "0")}`;
+	// i が大きいほど新しい
+	const put = (i: number, over: Partial<Session> = {}) =>
+		saveSession(session({ broadcastId: ID(i), actualStartTime: new Date(Date.parse("2026-01-01T00:00:00Z") + i * 3600_000).toISOString(), ...over }));
+	const putMany = async (n: number) => {
+		for (let i = 0; i < n; i++) await put(i);
+	};
+	const files = async () => (await readdir(sessionsDir())).sort();
+
+	it("SESSION_KEEP は 20", () => assert.equal(store.SESSION_KEEP, 20));
+	it("22 件なら古い 2 件を消し、deleted にはファイル名を返す", async () => {
+		await putMany(22);
+		const before = await latestSession();
+		const r = await store.pruneSessions();
+		assert.deepEqual(r.deleted, [`${ID(0)}.json`, `${ID(1)}.json`]);
+		assert.deepEqual(r.failed, []);
+		const left = await files();
+		assert.equal(left.length, 20);
+		assert.ok(!left.includes(`${ID(0)}.json`));
+		assert.deepEqual(await latestSession(), before);
+	});
+	it("keep を指定するとその件数を残す", async () => {
+		await putMany(5);
+		await store.pruneSessions({ keep: 3 });
+		assert.deepEqual(await files(), [`${ID(2)}.json`, `${ID(3)}.json`, `${ID(4)}.json`]);
+	});
+	it("protect の id.json は古くても消えない", async () => {
+		await putMany(4);
+		await store.pruneSessions({ keep: 2, protect: [ID(0)] });
+		assert.deepEqual(await files(), [`${ID(0)}.json`, `${ID(2)}.json`, `${ID(3)}.json`].sort());
+	});
+	it("tmp・bak・名前の形が違う json・壊れた JSON・actualStartTime 無しは古くても消えず、数えない", async () => {
+		await putMany(3);
+		const old = path.join(sessionsDir());
+		await writeFile(path.join(old, "abc.json.123.tmp"), "{}");
+		await writeFile(path.join(old, "abc.bak"), "{}");
+		await writeFile(path.join(old, "abc (1).json"), JSON.stringify({ actualStartTime: "2000-01-01T00:00:00Z" }));
+		await writeFile(path.join(old, "broken.json"), "{not json");
+		await writeFile(path.join(old, "noStart.json"), JSON.stringify({ title: "x" }));
+		const r = await store.pruneSessions({ keep: 3 });
+		assert.deepEqual(r.deleted, []);
+		assert.equal((await files()).length, 8);
+		await store.pruneSessions({ keep: 2 });
+		const left = await files();
+		assert.ok(!left.includes(`${ID(0)}.json`));
+		for (const n of ["abc.json.123.tmp", "abc.bak", "abc (1).json", "broken.json", "noStart.json"]) assert.ok(left.includes(n), n);
+	});
+	it("sessions/ が無ければ空の結果で resolve し、フォルダを作らない", async () => {
+		assert.deepEqual(await store.pruneSessions(), { deleted: [], failed: [] });
+		assert.equal(await exists(sessionsDir()), false);
+	});
+	it("remove が EBUSY で失敗したら failed に入れ、残りは消し続ける。log にファイル名とエラーコードのみ", async () => {
+		await putMany(5);
+		await put(0, { title: "秘密のタイトル" });
+		const logs: string[] = [];
+		const remove = async (file: string) => {
+			if (path.basename(file) === `${ID(0)}.json`) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+			await rm(file);
+		};
+		const r = await store.pruneSessions({ keep: 3, remove, log: (m: string) => logs.push(m) });
+		assert.deepEqual(r.failed, [`${ID(0)}.json`]);
+		assert.deepEqual(r.deleted, [`${ID(1)}.json`]);
+		assert.ok(logs.some((m) => m.includes(`${ID(0)}.json`) && m.includes("EBUSY")));
+		assert.ok(!logs.some((m) => m.includes("秘密のタイトル")));
+	});
+	it("remove が ENOENT なら deleted にも failed にも入れず、log も呼ばない", async () => {
+		await putMany(4);
+		const logs: string[] = [];
+		const remove = async () => {
+			throw Object.assign(new Error("gone"), { code: "ENOENT" });
+		};
+		const r = await store.pruneSessions({ keep: 3, remove, log: (m: string) => logs.push(m) });
+		assert.deepEqual(r, { deleted: [], failed: [] });
+		assert.equal(logs.length, 0);
+	});
+	it("readdir が ENOENT 以外で失敗しても reject しない（sessions が通常ファイル）", async () => {
+		await mkdir(appDir(), { recursive: true });
+		await writeFile(sessionsDir(), "not a dir");
+		const r = await store.pruneSessions();
+		assert.deepEqual(r, { deleted: [], failed: [] });
+	});
+	it("updateSession と同時に呼んでも、その書き込みは失われず書き込み中のファイルは消えない", async () => {
+		await putMany(3);
+		const target = ID(10); // 一番新しくなるセッション
+		await put(10, { marks: [] });
+		const upd = updateSession(
+			target,
+			() => session({ broadcastId: target }),
+			(s) => s.marks.push({ t: 1, label: "kept" }),
+		);
+		const pr = store.pruneSessions({ keep: 1, protect: [] });
+		await Promise.all([upd, pr]);
+		const s = await loadSession(target);
+		assert.deepEqual(s?.marks, [{ t: 1, label: "kept" }]);
 	});
 });
