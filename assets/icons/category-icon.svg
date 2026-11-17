@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" viewBox="0 0 56 56">
+  <!-- カテゴリ: タイムラインの区切り（チャプターの境目）に立てた旗。白の単色・透明背景。28px で線が画素に揃う座標にしている -->
+  <g stroke="#ffffff" stroke-width="6" fill="none">
+    <line x1="4" y1="43" x2="20" y2="43"/>
+    <line x1="32" y1="43" x2="52" y2="43"/>
+  </g>
+  <g stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="26" y1="50" x2="26" y2="6"/>
+    <path d="M26 6 L44 13 L26 20 Z" fill="#ffffff"/>
+  </g>
+</svg>

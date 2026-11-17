@@ -9,13 +9,15 @@
     "watch": "rollup -c -w --watch.onEnd=\"streamdeck restart com.vitivalkoinen.ytlivechapters\"",
     "typecheck": "tsc --noEmit",
     "test": "node --import ./test/resolve-ts.mjs --test \"test/**/*.test.ts\"",
-    "deploy": "npm run build && bash scripts/deploy.sh"
+    "deploy": "npm run build && bash scripts/deploy.sh",
+    "icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
     "@elgato/streamdeck": "^3.0.4"
   },
   "devDependencies": {
     "@elgato/cli": "^1.10.4",
+    "@resvg/resvg-js": "^2.6.2",
     "@rollup/plugin-commonjs": "^29.0.2",
     "@rollup/plugin-node-resolve": "^15.2.2",
     "@rollup/plugin-replace": "^6.0.3",

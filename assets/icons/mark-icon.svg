@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <!-- Mark（アクション一覧）: タイムラインの上の旗。白の単色・透明背景。20px で線が画素に揃う座標にしている -->
+  <g stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="4" y1="34" x2="36" y2="34"/>
+    <line x1="16" y1="34" x2="16" y2="6"/>
+    <path d="M16 6 L32 12 L16 18 Z" fill="#ffffff"/>
+  </g>
+</svg>

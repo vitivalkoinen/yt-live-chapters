@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- プラグイン: チャプター付きのタイムライン（区切りの目盛りと旗）と、その下のチャプター一覧 -->
+  <rect width="512" height="512" fill="#1c1d22"/>
+  <!-- 旗 -->
+  <line x1="300" y1="210" x2="300" y2="84" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+  <path d="M306 84 L392 112 L306 142 Z" fill="#ff3b30" stroke="#ff3b30" stroke-width="8" stroke-linejoin="round"/>
+  <!-- タイムライン -->
+  <line x1="64" y1="210" x2="448" y2="210" stroke="#5b5e68" stroke-width="24" stroke-linecap="round"/>
+  <line x1="64" y1="210" x2="300" y2="210" stroke="#ff3b30" stroke-width="24" stroke-linecap="round"/>
+  <!-- チャプターの区切り -->
+  <g stroke="#1c1d22" stroke-width="10">
+    <line x1="150" y1="194" x2="150" y2="226"/>
+    <line x1="228" y1="194" x2="228" y2="226"/>
+    <line x1="380" y1="194" x2="380" y2="226"/>
+  </g>
+  <circle cx="300" cy="210" r="26" fill="#ffffff"/>
+  <!-- チャプター一覧 -->
+  <g stroke-linecap="round" stroke-width="22">
+    <line x1="64" y1="310" x2="116" y2="310" stroke="#3ddc97"/>
+    <line x1="152" y1="310" x2="360" y2="310" stroke="#c9d1dc"/>
+    <line x1="64" y1="370" x2="116" y2="370" stroke="#3ddc97"/>
+    <line x1="152" y1="370" x2="320" y2="370" stroke="#c9d1dc"/>
+    <line x1="64" y1="430" x2="116" y2="430" stroke="#3ddc97"/>
+    <line x1="152" y1="430" x2="400" y2="430" stroke="#c9d1dc"/>
+  </g>
+</svg>

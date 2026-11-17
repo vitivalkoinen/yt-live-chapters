@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <!-- Publish（アクション一覧）: チャプターのリスト + 上向きの矢印。白の単色・透明背景。20px で線が画素に揃う座標にしている -->
+  <g stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <line x1="4" y1="8" x2="20" y2="8"/>
+    <line x1="4" y1="20" x2="20" y2="20"/>
+    <line x1="4" y1="32" x2="20" y2="32"/>
+    <line x1="30" y1="34" x2="30" y2="7"/>
+    <polyline points="23,14 30,6 37,14"/>
+  </g>
+</svg>
