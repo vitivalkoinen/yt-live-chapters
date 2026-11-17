@@ -2,7 +2,7 @@ import streamDeck, { action, type KeyDownEvent, SingletonAction, type WillAppear
 
 import { formatTimestamp } from "../chapters";
 import { loadConfig } from "../config";
-import { isCacheFresh, resolveLive } from "../live";
+import { fallbackNote, isCacheFresh, markKeyImage, resolveLive } from "../live";
 import { errorMessage, reportStatus } from "../status";
 import { latestSession, type Session, updateSession } from "../store";
 import { computeOffsetSec } from "../timing";
@@ -58,10 +58,17 @@ export class MarkAction extends SingletonAction {
 				},
 			);
 			const title = keyTitle(s);
-			await Promise.all([...this.actions].map((a) => (a.isKey() ? a.setTitle(title) : undefined)));
+			const image = markKeyImage(live);
+			await Promise.all(
+				[...this.actions].map(async (a) => {
+					if (!a.isKey()) return;
+					await a.setTitle(title);
+					await a.setImage(image);
+				}),
+			);
 			this.onMarked();
 			if (ev.action.isKey()) await ev.action.showOk();
-			await reportStatus(`Mark ${formatTimestamp(t)}（${s.marks.length} 件目${live.confirmed ? "" : "・キャッシュ使用"}）`);
+			await reportStatus(`Mark ${formatTimestamp(t)}（${s.marks.length} 件目${fallbackNote(live)}）`);
 		} catch (e) {
 			streamDeck.logger.error(e);
 			if (ev.action.isKey()) await ev.action.showAlert();

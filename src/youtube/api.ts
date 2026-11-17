@@ -21,6 +21,13 @@ export class YouTubeApiError extends Error {
 	}
 }
 
+const QUOTA_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"]);
+
+/** 使用量の超過（時間が経てば通る 403 / 429）か。認可エラーとは区別する。 */
+export function isQuotaError(e: unknown): boolean {
+	return e instanceof YouTubeApiError && (e.status === 403 || e.status === 429) && e.reason !== undefined && QUOTA_REASONS.has(e.reason);
+}
+
 export type ApiResult<T> = {
 	data: T;
 	/** レスポンスの Date ヘッダー（時計ずれの推定に使う） */
