@@ -1,7 +1,7 @@
 // 仕様: docs/spec/storage.md
 // Linux では XDG_DATA_HOME でデータフォルダを一時ディレクトリに差し替える。
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -88,6 +88,39 @@ describe("token.json", () => {
 	it("書き込み後に一時ファイルが残らない", async () => {
 		await saveToken(token);
 		assert.deepEqual(await readdir(appDir()), ["token.json"]);
+	});
+});
+
+describe("token.json の client_id（発行元のクライアント）", () => {
+	const withClient = { access_token: "at", refresh_token: "rt", expires_at: 1795000000000, scope: "s", client_id: "cid.apps.googleusercontent.com" };
+	const legacy = { access_token: "at", refresh_token: "rt", expires_at: 1795000000000, scope: "s" };
+	const writeRaw = async (t: unknown) => {
+		await mkdir(appDir(), { recursive: true });
+		await writeFile(path.join(appDir(), "token.json"), JSON.stringify(t), "utf8");
+	};
+
+	it("client_id 付きのトークンを保存すると、token.json に client_id が書かれる", async () => {
+		await saveToken(withClient);
+		const raw = JSON.parse(await readFile(path.join(appDir(), "token.json"), "utf8"));
+		assert.equal(raw.client_id, withClient.client_id);
+	});
+	it("client_id 付きのトークンを読み戻せる", async () => {
+		await saveToken(withClient);
+		assert.deepEqual(await loadToken(), withClient);
+	});
+	it("client_id の無い古い token.json も読める（client_id は足さない）", async () => {
+		await writeRaw(legacy);
+		const t = await loadToken();
+		assert.deepEqual(t, legacy);
+		assert.equal("client_id" in (t as object), false);
+	});
+	it("client_id の無いトークンも保存できる", async () => {
+		await saveToken(legacy);
+		assert.deepEqual(await loadToken(), legacy);
+	});
+	it("読み込みは client_id を検証しない（文字列でなくてもそのまま返す）", async () => {
+		await writeRaw({ ...legacy, client_id: 123 });
+		assert.deepEqual(await loadToken(), { ...legacy, client_id: 123 });
 	});
 });
 
