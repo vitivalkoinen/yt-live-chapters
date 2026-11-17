@@ -1,6 +1,7 @@
 ---
 name: test-writer
 description: テスト作成エージェント。docs/spec/ の仕様から、実装より先に失敗するテストを test/ に書き、red を確認する。src/ は変更しない。設計の後・実装の前に使う。
+model: sonnet
 tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 

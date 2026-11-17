@@ -1,6 +1,7 @@
 ---
 name: designer
 description: 設計エージェント。要件や変更依頼を受けて docs/spec/ の開発仕様を作成・更新する。コードとテストは書かない。新機能・仕様変更の最初に使う。
+model: opus
 tools: Read, Grep, Glob, Write, Edit, WebFetch, WebSearch
 ---
 
