@@ -84,7 +84,7 @@ com.vitivalkoinen.ytlivechapters.sdPlugin/  manifest.json, ui/settings.html, img
   （無効だとログに `Feature only enabled in developer mode`）。新規プラグインの初回読み込みには Stream Deck アプリの再起動が必要。
   開発者モードは CLI 不要で、WSL から次で有効にできる（`streamdeck dev` と同じ。反映にはアプリの再起動が必要）:
   `reg.exe add "HKCU\Software\Elgato Systems GmbH\StreamDeck" /v developer_mode /t REG_DWORD /d 1 /f`
-- 画像（`imgs/`）は SDK テンプレートの仮画像。
+- 画像（`imgs/`）は `assets/icons/*.svg` から `npm run icons` で書き出す。PNG を直接編集しない（書き出した PNG もコミットする）。
 - 作者の OAuth クライアントを埋め込むには、git 管理外の `oauth-client.json`（GCP からダウンロードした JSON。見本は
   `oauth-client.example.json`）か環境変数 `YTLC_OAUTH_CLIENT_ID` / `YTLC_OAUTH_CLIENT_SECRET` を用意してからビルドする。
   無ければ埋め込みなしでビルドされる。埋め込みありの成果物は公開しない（[docs/spec/build.md](docs/spec/build.md)）。
