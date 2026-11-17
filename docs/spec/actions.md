@@ -22,6 +22,7 @@
    `title` / `actualStartTime` / `lastConfirmedAt` を更新する。書き込みは直列化され、連打しても失われない。
 5. 表示中の全 Mark キーのタイトルを `<記録数>\n<最後の時刻>` にして、押したキーで showOk。
    PI の状態は `Mark <時刻>（<n> 件目<fallbackNote(live)>）`（下記）。
+   全 Mark キーの画像を `markKeyImage(live)` にする（キャッシュで記録したときは警告の表示。下記「キーの警告表示」）。
 6. Publish キーの状態表示を判定し直す（[publish-state.md](publish-state.md)）。失敗したとき（手順 2 で中止など）は要らない。
 7. 手順 4 で新しいセッションを作ったときだけ、古いセッションを削除する（`pruneSessions({ protect: [broadcastId] })`。
    [storage.md](storage.md#古いセッションの削除新しい-20-件だけ残す)）。削除に失敗しても Mark は成功のまま（ログに warn）。
@@ -74,6 +75,24 @@ export const QUOTA_NO_CACHE_MESSAGE =
 
 **知らせ方**: キーは showOk（記録はできているため。showAlert だと「記録できなかった」と誤解される）。
 PI の状態に警告として、キャッシュを使った理由と記録先の配信のタイトルを出す。
+加えて、Mark キーの画像を警告の表示（`key-warn`）に変える（下記「キーの警告表示」）。
+
+#### キーの警告表示
+
+PI は配信中に見ないので、キーだけで「配信を確認できずに記録した（前の配信に入っているかもしれない）」と分かるようにする。
+
+- 対象: API で確認できずキャッシュで記録したとき（`confirmed: false`）。`fallback` が `"quota"` でも `"error"` でも同じ。
+  理由: どちらも前の配信に記録するおそれは同じで、出し分けると利用者が覚えることが増える。
+- 表示: 表示中の全 Mark キーに `setImage("imgs/actions/mark/key-warn@2x.png")`。押したキーには showOk も出す（記録はできたため）。
+  showOk はキーの上に一瞬出るだけなので、その後も警告の画像が残る。
+- 戻すとき: 次の Mark が API で確認できた（`confirmed: true`）とき、表示中の全 Mark キーを `setImage()`（引数なし。manifest の画像に戻る）。
+  Mark が失敗したときは画像を変えない。
+- 保存しない（メモリだけ）。プラグインの再起動・キーの再表示（onWillAppear）では manifest の画像に戻る。
+- 画像: `assets/icons/mark-key-warn.svg`（`mark-key.svg` の右下に黄色の ⚠ の小さな印。`publish-key-done.svg` のチェックと同じ位置・大きさ）を
+  `scripts/build-icons.mjs` の targets に `["mark-key-warn.svg", "actions/mark/key-warn", 72, 144]` として足し、`npm run icons` で書き出す。
+
+純粋関数 `markKeyImage(ctx: Pick<LiveContext, "confirmed">): string | undefined`（`src/live.ts`）:
+`confirmed: true` → `undefined`（manifest の画像）、`false` → `"imgs/actions/mark/key-warn@2x.png"`。
 
 `fallbackNote(ctx: Pick<LiveContext, "confirmed" | "fallback" | "title">): string`（純粋関数。`src/live.ts`）:
 
@@ -122,7 +141,11 @@ Publish は、使用量の超過なら今どおり失敗する（`videos.list` /
 - `{ confirmed: false, fallback: "quota", title: "T" }` → `"・YouTube の使用量の上限のため配信を確認できず、「T」に記録"`。
 - `{ confirmed: false, fallback: "error", title: "T" }` → `"・キャッシュ使用"`。`fallback` 無し → `"・キャッシュ使用"`。
 
-Mark の showOk と PI の文言の組み立て（`mark.ts`）はデコレーターのためユニットテストの対象外。
+`markKeyImage`（`test/live.test.ts`）:
+- `{ confirmed: true }` → `undefined`。
+- `{ confirmed: false }` → `"imgs/actions/mark/key-warn@2x.png"`（`fallback` が `"quota"`・`"error"`・無い、のどれでも同じ）。
+
+Mark の showOk・setImage と PI の文言の組み立て（`mark.ts`）はデコレーターのためユニットテストの対象外。実機で確かめる。
 
 ## Publish（アーカイブへ反映）
 
