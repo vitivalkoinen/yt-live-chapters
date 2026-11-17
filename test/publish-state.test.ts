@@ -4,6 +4,9 @@ import { describe, it } from "node:test";
 
 import { normalizeMarks, renderBlock } from "../src/chapters.ts";
 import { publishState, publishStateImage } from "../src/publish-state.ts";
+// 新しい export は、未実装でも既存のテストを巻き込まないよう名前空間で参照する
+import * as publishStateModule from "../src/publish-state.ts";
+
 
 const M3 = [
 	{ t: 0, label: "a" },
@@ -94,4 +97,54 @@ describe("publishStateImage", () => {
 	it("disabled", () => assert.equal(publishStateImage("disabled"), "imgs/actions/publish/key-disabled@2x.png"));
 	it("ready", () => assert.equal(publishStateImage("ready"), "imgs/actions/publish/key@2x.png"));
 	it("published", () => assert.equal(publishStateImage("published"), "imgs/actions/publish/key-done@2x.png"));
+	it("live", () => assert.equal(publishStateImage("live"), "imgs/actions/publish/key-live@2x.png"));
+});
+
+describe("publishState: 配信中（liveBroadcastId）", () => {
+	const S = { broadcastId: "X", marks: M3 };
+	it("broadcastId が liveBroadcastId と一致すれば live", () => assert.equal(publishState(S, "X"), "live"));
+	it("別の配信なら ready", () => assert.equal(publishState(S, "Y"), "ready"));
+	it("liveBroadcastId が null / 省略なら ready", () => {
+		assert.equal(publishState(S, null), "ready");
+		assert.equal(publishState(S), "ready");
+	});
+	it("liveBroadcastId が空文字なら ready", () => assert.equal(publishState(S, ""), "ready"));
+	it("セッションに broadcastId が無ければ ready", () => assert.equal(publishState({ marks: M3 }, "X"), "ready"));
+	it("broadcastId が数・null なら live にならない", () => {
+		assert.notEqual(publishState({ broadcastId: 1, marks: M3 }, "1"), "live");
+		assert.notEqual(publishState({ broadcastId: null, marks: M3 }, "null"), "live");
+	});
+	it("反映済みより live を優先する", () => {
+		assert.equal(publishState({ ...S, publishedBlock: B3 }, "X"), "live");
+		assert.equal(publishState({ ...S, publishedBlock: B3 }, "Y"), "published");
+	});
+	it("押せない条件（marks: []）なら liveBroadcastId が一致しても disabled", () => {
+		assert.equal(publishState({ broadcastId: "X", marks: [] }, "X"), "disabled");
+	});
+	it("session が null でも disabled", () => assert.equal(publishState(null, "X"), "disabled"));
+});
+
+describe("nextLiveBroadcastId", () => {
+	const next = (prev: string | null, check: { broadcastId: string; live: boolean } | undefined) =>
+		(publishStateModule as any).nextLiveBroadcastId(prev, check);
+	it("応答なしで prev が null なら null", () => assert.equal(next(null, undefined), null));
+	it("応答なしなら prev のまま", () => assert.equal(next("X", undefined), "X"));
+	it("live: true なら broadcastId（prev が null）", () => assert.equal(next(null, { broadcastId: "X", live: true }), "X"));
+	it("live: true なら broadcastId（prev が別の配信）", () => assert.equal(next("Y", { broadcastId: "X", live: true }), "X"));
+	it("live: false なら null（同じ配信）", () => assert.equal(next("X", { broadcastId: "X", live: false }), null));
+	it("live: false なら null（別の配信）", () => assert.equal(next("Y", { broadcastId: "X", live: false }), null));
+});
+
+describe("PUBLISH_LIVE_MESSAGE", () => {
+	const msg: string = (publishStateModule as any).PUBLISH_LIVE_MESSAGE;
+	it("仕様の文言と完全に一致する", () => {
+		assert.equal(
+			msg,
+			"まだ配信中のため反映できません。配信を終了してから、もう一度 Publish を押してください（記録したマークはそのまま残ります）",
+		);
+	});
+	it("「配信を終了してから」と「もう一度 Publish を押して」を含む", () => {
+		assert.ok(msg.includes("配信を終了してから"));
+		assert.ok(msg.includes("もう一度 Publish を押して"));
+	});
 });
