@@ -82,4 +82,6 @@ com.vitivalkoinen.ytlivechapters.sdPlugin/  manifest.json, ui/settings.html, img
 - Stream Deck のログ: `.../StreamDeck/logs/StreamDeck.log`、プラグインのログ: `.../Plugins/<uuid>.sdPlugin/logs/`。
 - 再起動ディープリンク `streamdeck://plugins/restart/<uuid>` は Stream Deck の **開発者モードが有効なときだけ** 動く
   （無効だとログに `Feature only enabled in developer mode`）。新規プラグインの初回読み込みには Stream Deck アプリの再起動が必要。
+  開発者モードは CLI 不要で、WSL から次で有効にできる（`streamdeck dev` と同じ。反映にはアプリの再起動が必要）:
+  `reg.exe add "HKCU\Software\Elgato Systems GmbH\StreamDeck" /v developer_mode /t REG_DWORD /d 1 /f`
 - 画像（`imgs/`）は SDK テンプレートの仮画像。
