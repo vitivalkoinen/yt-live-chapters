@@ -1,0 +1,191 @@
+// 仕様: docs/spec/storage.md
+// Linux では XDG_DATA_HOME でデータフォルダを一時ディレクトリに差し替える。
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+
+import {
+	dataDir,
+	deleteToken,
+	latestSession,
+	loadSession,
+	loadToken,
+	saveSession,
+	saveToken,
+	updateSession,
+	type Session,
+} from "../src/store.ts";
+
+let tmp: string;
+let savedXdg: string | undefined;
+
+beforeEach(async () => {
+	savedXdg = process.env.XDG_DATA_HOME;
+	tmp = await mkdtemp(path.join(os.tmpdir(), "ytlc-store-"));
+	process.env.XDG_DATA_HOME = tmp;
+});
+
+afterEach(async () => {
+	if (savedXdg === undefined) delete process.env.XDG_DATA_HOME;
+	else process.env.XDG_DATA_HOME = savedXdg;
+	await rm(tmp, { recursive: true, force: true });
+});
+
+const appDir = () => path.join(tmp, "yt-live-chapters");
+const sessionsDir = () => path.join(appDir(), "sessions");
+
+function session(over: Partial<Session> = {}): Session {
+	return {
+		broadcastId: "abcdefghijk",
+		title: "配信タイトル",
+		actualStartTime: "2026-11-17T10:00:00Z",
+		marks: [],
+		publishedBlock: null,
+		lastConfirmedAt: "2026-11-17T11:23:45.000Z",
+		...over,
+	};
+}
+
+const exists = (p: string) =>
+	stat(p).then(
+		() => true,
+		() => false,
+	);
+
+describe("dataDir（Linux）", { skip: process.platform !== "linux" }, () => {
+	it("XDG_DATA_HOME が設定されていれば $XDG_DATA_HOME/yt-live-chapters", () => {
+		assert.equal(dataDir(), path.join(tmp, "yt-live-chapters"));
+	});
+	it("XDG_DATA_HOME が無ければ ~/.local/share/yt-live-chapters", () => {
+		delete process.env.XDG_DATA_HOME;
+		assert.equal(dataDir(), path.join(os.homedir(), ".local", "share", "yt-live-chapters"));
+	});
+});
+
+describe("token.json", () => {
+	const token = { access_token: "at", refresh_token: "rt", expires_at: 1795000000000, scope: "s" };
+
+	it("保存したトークンはデータフォルダの token.json に JSON で書かれる", async () => {
+		await saveToken(token);
+		const raw = JSON.parse(await readFile(path.join(appDir(), "token.json"), "utf8"));
+		assert.deepEqual(raw, token);
+	});
+	it("保存したトークンを読み戻せる", async () => {
+		await saveToken(token);
+		assert.deepEqual(await loadToken(), token);
+	});
+	it("token.json が無ければ null", async () => {
+		assert.equal(await loadToken(), null);
+	});
+	it("削除すると token.json が消え、読み込みは null になる", async () => {
+		await saveToken(token);
+		await deleteToken();
+		assert.equal(await exists(path.join(appDir(), "token.json")), false);
+		assert.equal(await loadToken(), null);
+	});
+	it("書き込み後に一時ファイルが残らない", async () => {
+		await saveToken(token);
+		assert.deepEqual(await readdir(appDir()), ["token.json"]);
+	});
+});
+
+describe("sessions/<broadcastId>.json", () => {
+	it("保存したセッションは sessions/<broadcastId>.json に JSON で書かれる", async () => {
+		const s = session({ marks: [{ t: 125, label: "" }] });
+		await saveSession(s);
+		const raw = JSON.parse(await readFile(path.join(sessionsDir(), "abcdefghijk.json"), "utf8"));
+		assert.deepEqual(raw, s);
+	});
+	it("保存したセッションを読み戻せる", async () => {
+		const s = session({ marks: [{ t: 125, label: "OP" }], publishedBlock: "00:00 OP" });
+		await saveSession(s);
+		assert.deepEqual(await loadSession("abcdefghijk"), s);
+	});
+	it("セッションが無ければ null", async () => {
+		assert.equal(await loadSession("abcdefghijk"), null);
+	});
+	it("書き込み後に一時ファイルが残らない", async () => {
+		await saveSession(session());
+		assert.deepEqual(await readdir(sessionsDir()), ["abcdefghijk.json"]);
+	});
+	it("英数字・_・- だけの broadcastId は使える", async () => {
+		const s = session({ broadcastId: "aZ09_-x" });
+		await saveSession(s);
+		assert.deepEqual(await loadSession("aZ09_-x"), s);
+	});
+	for (const bad of ["../evil", "a/b", "a.b", "", "a b", "配信"]) {
+		it(`broadcastId ${JSON.stringify(bad)} は保存を拒否する`, async () => {
+			await assert.rejects(saveSession(session({ broadcastId: bad })));
+		});
+		it(`broadcastId ${JSON.stringify(bad)} は読み込みを拒否する`, async () => {
+			await assert.rejects(loadSession(bad));
+		});
+	}
+	it("不正な broadcastId ではデータフォルダの外にファイルを作らない", async () => {
+		await saveSession(session({ broadcastId: "../../escaped" })).catch(() => undefined);
+		assert.equal(await exists(path.join(tmp, "escaped.json")), false);
+	});
+});
+
+describe("updateSession", () => {
+	it("セッションが無ければ init で作り、mutate を適用して保存する", async () => {
+		const r = await updateSession(
+			"abcdefghijk",
+			() => session(),
+			(s) => s.marks.push({ t: 10, label: "" }),
+		);
+		assert.deepEqual(r.marks, [{ t: 10, label: "" }]);
+		assert.deepEqual((await loadSession("abcdefghijk"))?.marks, [{ t: 10, label: "" }]);
+	});
+	it("既存のセッションがあれば init を使わずに更新する", async () => {
+		await saveSession(session({ title: "既存", marks: [{ t: 1, label: "a" }] }));
+		const r = await updateSession(
+			"abcdefghijk",
+			() => session({ title: "新規" }),
+			(s) => s.marks.push({ t: 2, label: "" }),
+		);
+		assert.equal(r.title, "既存");
+		assert.deepEqual(r.marks, [
+			{ t: 1, label: "a" },
+			{ t: 2, label: "" },
+		]);
+	});
+	it("同時に呼んでも直列化され、更新が失われない", async () => {
+		const n = 30;
+		await Promise.all(
+			Array.from({ length: n }, (_, i) =>
+				updateSession(
+					"abcdefghijk",
+					() => session(),
+					(s) => s.marks.push({ t: i, label: "" }),
+				),
+			),
+		);
+		const s = await loadSession("abcdefghijk");
+		assert.equal(s?.marks.length, n);
+	});
+});
+
+describe("latestSession", () => {
+	it("sessions フォルダが無ければ null", async () => {
+		assert.equal(await latestSession(), null);
+	});
+	it("セッションが 1 つも無ければ null", async () => {
+		await mkdir(sessionsDir(), { recursive: true });
+		assert.equal(await latestSession(), null);
+	});
+	it("actualStartTime が一番新しいセッションを返す（ファイル名や保存順ではない）", async () => {
+		await saveSession(session({ broadcastId: "zzz", actualStartTime: "2026-11-17T10:00:00Z" }));
+		await saveSession(session({ broadcastId: "aaa", actualStartTime: "2026-11-18T09:00:00Z" }));
+		await saveSession(session({ broadcastId: "mmm", actualStartTime: "2026-11-16T23:00:00Z" }));
+		assert.equal((await latestSession())?.broadcastId, "aaa");
+	});
+	it("タイムゾーン表記が違っても時刻として比較する", async () => {
+		await saveSession(session({ broadcastId: "utc", actualStartTime: "2026-11-17T10:00:00Z" }));
+		// 2026-11-17T10:30:00Z と同じ瞬間
+		await saveSession(session({ broadcastId: "jst", actualStartTime: "2026-11-17T19:30:00+09:00" }));
+		assert.equal((await latestSession())?.broadcastId, "jst");
+	});
+});
