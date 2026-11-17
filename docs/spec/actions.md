@@ -31,7 +31,11 @@
 2. 対象は `actualStartTime` が一番新しいセッション。動画 ID = broadcast ID。
 3. `videos.list part=snippet,contentDetails`（1 unit）で現在の概要欄と長さを取る。
    - 動画が無い → 失敗。
-   - `snippet.liveBroadcastContent === "live"`（まだ配信中）→ 失敗。
+   - `snippet.liveBroadcastContent === "live"`（まだ配信中）→ 失敗。PI の状態は `PUBLISH_LIVE_MESSAGE`
+     （配信を終えてからもう一度押すよう案内する）。キーは「配信中」の表示になる
+     （[publish-state.md](publish-state.md#配信中の表示)）。
+   - 応答を得られたら、配信中かどうかをメモリの `liveBroadcastId` に反映する（`nextLiveBroadcastId`。
+     動画が無いときは配信中でないとみなす）。応答を得られなかったときは変えない。
 4. マークの形式を確かめ（`isValidMarks`。NG なら「セッションのマークの形式が正しくありません」で失敗）、
    正規化・検証する（[chapters.md](chapters.md)）。条件を満たさなければ書き込まずに失敗。
 5. 概要欄にマージする。失敗条件（手で編集された、既存チャプターあり、5000 バイト超過）なら書き込まずに失敗。
@@ -42,5 +46,6 @@
 
 何度押しても同じ結果になる（冪等）。チャプター名を JSON で直して再度押せば、前回のブロックが置き換わる。
 
-キーの画像は「押せない / 反映できる / 反映済み」を示す（[publish-state.md](publish-state.md)）。
-判定はセッション JSON だけで行い、API は呼ばない。キーの表示時・Mark の後・Publish の後・JSON の手編集時に判定し直す。
+キーの画像は「押せない / 配信中 / 反映できる / 反映済み」を示す（[publish-state.md](publish-state.md)）。
+判定はセッション JSON と、押したときに配信中だった配信の ID（メモリ）だけで行い、API は呼ばない（定期的な問い合わせもしない）。
+キーの表示時・Mark の後・Publish の後・JSON の手編集時に判定し直す。

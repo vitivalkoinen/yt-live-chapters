@@ -2,19 +2,23 @@
 
 Publish を押して反映できるかどうかを、Publish キーの画像で示す。
 
-判定には手元のセッション JSON だけを使い、YouTube API は呼ばない（クォータは全利用者で共有のため。
-[youtube-api.md](youtube-api.md)）。配信中かどうか・概要欄が手で編集されたかどうかは分からないので、
+判定には手元のセッション JSON と、プラグインのメモリにある「Publish を押したら配信中だった配信」だけを使い、
+YouTube API は呼ばない（クォータは全利用者で共有のため。[youtube-api.md](youtube-api.md)）。
+配信中かどうかを定期的に問い合わせることもしない。配信中かどうか・概要欄が手で編集されたかどうかは、
 これまでどおり Publish を押したときに確かめる（[actions.md](actions.md#publishアーカイブへ反映)）。
+押して配信中と分かったときだけ、それを「配信中」の表示で知らせる（[配信中の表示](#配信中の表示)）。
 
 ## 状態
 
 | 状態 | 値 | 条件 | 画像 |
 | --- | --- | --- | --- |
 | 押せない | `"disabled"` | 下の判定の 1〜4 のどれか | `imgs/actions/publish/key-disabled@2x.png` |
-| 反映できる | `"ready"` | 押せないではなく、今のブロックが `publishedBlock` と違う | `imgs/actions/publish/key@2x.png` |
-| 反映済み | `"published"` | 押せないではなく、今のブロックが `publishedBlock` と一致 | `imgs/actions/publish/key-done@2x.png` |
+| 配信中 | `"live"` | 押せないではなく、最新セッションの配信が「押したら配信中だった配信」と同じ | `imgs/actions/publish/key-live@2x.png` |
+| 反映できる | `"ready"` | 上のどれでもなく、今のブロックが `publishedBlock` と違う | `imgs/actions/publish/key@2x.png` |
+| 反映済み | `"published"` | 上のどれでもなく、今のブロックが `publishedBlock` と一致 | `imgs/actions/publish/key-done@2x.png` |
 
 「反映できる」は「押せば必ず成功する」ではない（まだ配信中、概要欄が手で編集された、などで失敗しうる）。
+配信中かどうかは押すまで分からないので、配信中でも最初は「反映できる」に見える。押して配信中と分かった時点で「配信中」に変わる。
 
 ## 判定（純粋関数）
 
@@ -23,17 +27,28 @@ Publish を押して反映できるかどうかを、Publish キーの画像で�
 ```ts
 import type { Mark } from "./chapters";
 
-export type PublishState = "disabled" | "ready" | "published";
+export type PublishState = "disabled" | "live" | "ready" | "published";
 
 /** 判定に使うセッションの部分。JSON を手で編集されうるので、各項目は型どおりとは限らない前提で扱う。 */
 export type PublishStateInput = {
+	broadcastId?: unknown;
 	marks?: unknown;
 	publishedBlock?: unknown;
 	durationSec?: unknown;
 };
 
-export function publishState(session: PublishStateInput | null | undefined): PublishState;
+/**
+ * @param liveBroadcastId Publish を押したら配信中だった配信の ID（メモリ上の値。無ければ null / undefined）
+ */
+export function publishState(session: PublishStateInput | null | undefined, liveBroadcastId?: string | null): PublishState;
 export function publishStateImage(state: PublishState): string;
+
+/** Publish を押したときに分かった配信の状態。videos.list の応答を得られなかったときは undefined */
+export type LiveCheck = { broadcastId: string; live: boolean };
+export function nextLiveBroadcastId(prev: string | null, check: LiveCheck | undefined): string | null;
+
+/** 配信中で Publish が失敗したときに PI の状態へ出す文言（"Publish 失敗: " の後ろに付く部分） */
+export const PUBLISH_LIVE_MESSAGE: string;
 ```
 
 `src/store.ts` の `Session` はそのまま `publishState` に渡せること（型として代入可能）。
@@ -47,9 +62,16 @@ export function publishStateImage(state: PublishState): string;
 4. `durationSec` が「有効な長さ」（有限の数で 0 より大きい）なら、
    `validateChapters(normalizeMarks(marks, durationSec))` も確かめ、NG → `"disabled"`
    （Publish 時の判定と同じ結果になる。押しても必ず失敗すると分かっているため）
-5. `block = renderBlock(normalizeMarks(marks, d))`。`d` は `durationSec` が有効な長さならその値、そうでなければ `undefined`。
-6. `typeof session.publishedBlock === "string"` かつ `session.publishedBlock === block` → `"published"`
-7. それ以外 → `"ready"`（`publishedBlock` が `null`・無い・文字列以外・空文字・違う文字列）
+5. `liveBroadcastId` が空でない文字列で、`typeof session.broadcastId === "string"` かつ
+   `session.broadcastId === liveBroadcastId` → `"live"`
+6. `block = renderBlock(normalizeMarks(marks, d))`。`d` は `durationSec` が有効な長さならその値、そうでなければ `undefined`。
+7. `typeof session.publishedBlock === "string"` かつ `session.publishedBlock === block` → `"published"`
+8. それ以外 → `"ready"`（`publishedBlock` が `null`・無い・文字列以外・空文字・違う文字列）
+
+「押せない」を「配信中」より優先する理由: 押せないはマークを直さない限り配信が終わっても失敗する（先に直すべき）。
+マークを直せば次の再判定で「配信中」に変わる。`"live"` を `"published"` より優先する理由: 配信中の Publish は
+書き込まずに失敗するので、通常は両方が同時に成り立つことは無い（JSON を手で書き換えたときだけ）。
+押したら配信中だった、という新しい事実の方を見せる。
 
 `durationSec` を比較に使う理由: Publish は動画の長さを渡して正規化する（末尾 10 秒未満のマークを捨てる）ので、
 長さを渡さずに作ったブロックは `publishedBlock` と一致しないことがある。その場合、反映後もずっと
@@ -63,10 +85,75 @@ export function publishStateImage(state: PublishState): string;
 | 引数 | 戻り値 |
 | --- | --- |
 | `"disabled"` | `"imgs/actions/publish/key-disabled@2x.png"` |
+| `"live"` | `"imgs/actions/publish/key-live@2x.png"` |
 | `"ready"` | `"imgs/actions/publish/key@2x.png"` |
 | `"published"` | `"imgs/actions/publish/key-done@2x.png"` |
 
 パスはプラグインフォルダ（`*.sdPlugin/`）からの相対パスで、拡張子付き。
+
+## 配信中の表示
+
+Publish を押して `videos.list` が `snippet.liveBroadcastContent === "live"` を返したら
+（[actions.md](actions.md#publishアーカイブへ反映) の手順 3）、その配信の ID をメモリに覚え、
+Publish キーを「配信中」の画像にする。
+
+### 知らせ方: 専用の画像（`key-live`）
+
+キーのタイトルは使わず、4 つ目の画像として setImage の仕組みに乗せる。理由:
+
+- 既存の状態表示と同じ仕組み（`publishState` → `publishStateImage` → setImage）で済み、
+  「最後に始めた再判定の結果だけを表示する」規則にそのまま乗る。タイトルにすると、画像とは別に
+  タイトルの出し入れ（いつ消すか、ほかの状態のときに空にするか）を管理する必要が出る。
+- `setTitle` は利用者が Stream Deck で付けたタイトルを上書きする。この仕様では「キーのタイトルは変えない」としている。
+- 画像は 72×72 の小さなキーでも、色と図柄で一目で分かる。タイトルの文字は小さく、他の画像と重なって読みにくい。
+
+`showAlert` は今までどおり出す（押した瞬間の「失敗した」の合図）。その後、再判定で「配信中」の画像が残る。
+
+### いつまで続けるか: 同じ配信が最新である間、次に Publish を押すまで
+
+覚えた配信 ID（`liveBroadcastId`）は、次の Publish の押下の結果で更新する（`nextLiveBroadcastId`）。
+時間では消さない（数秒で戻すと showAlert と同じく見落とされる。配信が終わったかどうかは押すまで分からない）。
+
+`nextLiveBroadcastId(prev, check)`（純粋関数）:
+
+| `check` | 戻り値 | 例 |
+| --- | --- | --- |
+| `undefined`（`videos.list` の応答を得られなかった） | `prev`（変えない） | セッションが無い、未ログイン、401/403、ネットワーク断 |
+| `{ broadcastId, live: true }` | `broadcastId` | まだ配信中 |
+| `{ broadcastId, live: false }` | `null` | 配信が終わっていた（その後の成功・失敗は問わない）、動画が見つからなかった |
+
+- 応答を得られなかったときに消さない理由: 配信中かどうかについて何も分かっていないため。
+- 動画が見つからない（`videos.list` は成功したが items が空）は `live: false` として扱う。
+- `upcoming` など `"live"` 以外の値は `live: false`（Publish 手順 3 が失敗にするのは `"live"` だけなので、それに合わせる）。
+
+再判定は、ディスクのセッションとメモリの `liveBroadcastId` から毎回計算し直す。そのため:
+
+- 手で JSON を保存したときの再判定（フォルダ監視）や、配信中の Mark の後の再判定でも「配信中」は消えない。
+- 新しい配信を始めて最新セッションが別の配信になれば、ID が一致しないので自然に「配信中」ではなくなる
+  （`liveBroadcastId` を消す処理は要らない）。
+- 「最後に始めた再判定の結果だけを表示する」とは矛盾しない。`liveBroadcastId` は Publish の押下の中で、
+  `finally` の再判定を**始める前に**更新する。再判定は `latestSession()` を読み終えた後に `liveBroadcastId` を読む
+  （読み込みの前に値を取っておかない）。これで、古い再判定が後から終わっても最新の値で表示する。
+- 配信が終わった後も、次に押すまでは「配信中」のまま。PI の文言で「配信を終えてから、もう一度押す」ことを示し、
+  画像も押せない見た目にはしない（下記）。
+
+### 保存しない（メモリだけ）
+
+`liveBroadcastId` はセッション JSON にも global settings にも保存しない。`PublishAction` のフィールドに持つ。理由:
+
+- 「押した時点で配信中だった」は時間が経つと正しくなくなる情報で、残しておく価値が低い。
+- 失敗の経路でセッションを書くと、書き込みが増え、フォルダ監視の再判定も余計に起きる。
+- プラグインの再起動（Stream Deck の再起動を含む）で消え、「反映できる」に戻る。押せばまた確かめられるので困らない。
+
+### PI の状態の文言
+
+配信中で失敗したとき、PI の状態は次の文言にする（`reportStatus(\`Publish 失敗: ${PUBLISH_LIVE_MESSAGE}\`)`）:
+
+```
+まだ配信中のため反映できません。配信を終了してから、もう一度 Publish を押してください（記録したマークはそのまま残ります）
+```
+
+`PUBLISH_LIVE_MESSAGE` はこの文字列そのもの（`publish-state.ts` に置く）。今の文言「まだ配信中です。配信終了後に実行してください」は置き換える。
 
 ## 表示方法: setImage（manifest の States は使わない）
 
@@ -107,7 +194,7 @@ Mark の後の再判定は、MarkAction から PublishAction の再判定を呼�
 ### 再判定の手順
 
 1. `latestSession()` を読む。例外は `null` 扱い（→ 押せない）。
-2. `publishState` で判定し、`publishStateImage` のパスを、表示中の Publish キーのうち
+2. `publishState(session, liveBroadcastId)` で判定し（`liveBroadcastId` は読み終えた後のメモリの値）、`publishStateImage` のパスを、表示中の Publish キーのうち
    `isKey()` かつ `!isInMultiAction()` のものすべてに `setImage` する。
 3. 再判定が重なったとき（読み込み中に次のきっかけが来た）は、**最後に始めた再判定の結果だけ**を表示する
    （通し番号を持ち、読み終わったときに自分が最新でなければ setImage しない）。
@@ -207,15 +294,25 @@ export function createSessionWatcher(opts: SessionWatcherOptions): {
 | `publish-key.svg` | `actions/publish/key` | 72 / 144 | 反映できる | 既存。変えない |
 | `publish-key-disabled.svg`（新規） | `actions/publish/key-disabled` | 72 / 144 | 押せない | `publish-key.svg` と同じ図柄を灰色・低コントラストにしたもの |
 | `publish-key-done.svg`（新規） | `actions/publish/key-done` | 72 / 144 | 反映済み | `publish-key.svg` の図柄にチェックの印を重ねたもの。`showOk` の緑の丸チェックと見分けられるよう、印は小さく隅に置く |
+| `publish-key-live.svg`（新規） | `actions/publish/key-live` | 72 / 144 | 配信中 | 下記 |
 
-`scripts/build-icons.mjs` の `targets` に 2 行を足す:
+`publish-key-live.svg` の図柄:
+
+- 「反映できる」の矢印は使わない（押せば送れそうに見えるのを避けるため）。
+- 赤い「LIVE」の帯（または赤丸 + LIVE）を大きく置き、配信中であることを示す。`showAlert` の黄色の三角と見分けられる色・形にする。
+- 灰色にはしない（「押せない」と区別する。配信を終えたら押してよいキーのため）。
+- 文字はパスに変換して描く（書き出す環境のフォントに依存しないため）。
+
+`scripts/build-icons.mjs` の `targets` に 3 行を足す:
 
 ```js
 ["publish-key-disabled.svg", "actions/publish/key-disabled", 72, 144],
 ["publish-key-done.svg", "actions/publish/key-done", 72, 144],
+["publish-key-live.svg", "actions/publish/key-live", 72, 144],
 ```
 
-書き出した PNG（`key-disabled.png`, `key-disabled@2x.png`, `key-done.png`, `key-done@2x.png`）もコミットする。
+書き出した PNG（`key-disabled.png`, `key-disabled@2x.png`, `key-done.png`, `key-done@2x.png`,
+`key-live.png`, `key-live@2x.png`）もコミットする。
 タイトルを重ねないので、図柄はキー全体を使ってよい。
 
 ## テストすべき振る舞い
@@ -244,8 +341,23 @@ export function createSessionWatcher(opts: SessionWatcherOptions): {
 - `durationSec` が `0`・負・`NaN`・文字列・`null` → 長さ無しとして扱う。
 - 長さなしでは OK、長さありでは 3 個未満（マーク `t: 0, 60, 120`、`durationSec: 125`）→ `"disabled"`。
 - 引数のセッションを変更しない。
+- 配信中（`S = { broadcastId: "X", marks: M3 }`）:
+  - `publishState(S, "X")` → `"live"`。
+  - `publishState(S, "Y")` → `"ready"`（別の配信）。`publishState(S, null)` / `publishState(S)` → `"ready"`。
+  - `publishState(S, "")` → `"ready"`。`publishState({ marks: M3 }, "X")`（`broadcastId` 無し）→ `"ready"`。
+    `broadcastId` が数・`null` → `"live"` にならない。
+  - `publishState({ ...S, publishedBlock: B3 }, "X")` → `"live"`（反映済みより優先）。`"Y"` なら `"published"`。
+  - マークが押せない条件（例 `marks: []`、`broadcastId: "X"`）で `liveBroadcastId: "X"` → `"disabled"`（押せないが優先）。
+  - `publishState(null, "X")` → `"disabled"`。
 
-`publishStateImage`: 3 つの状態それぞれが上の表のパスを返す。
+`publishStateImage`: 4 つの状態それぞれが上の表のパスを返す（`"live"` → `"imgs/actions/publish/key-live@2x.png"`）。
+
+`nextLiveBroadcastId`（`test/publish-state.test.ts`）:
+- `(null, undefined)` → `null`。`("X", undefined)` → `"X"`。
+- `(null, { broadcastId: "X", live: true })` → `"X"`。`("Y", { broadcastId: "X", live: true })` → `"X"`。
+- `("X", { broadcastId: "X", live: false })` → `null`。`("Y", { broadcastId: "X", live: false })` → `null`。
+
+`PUBLISH_LIVE_MESSAGE`: 上の「PI の状態の文言」と完全に一致する。「配信を終了してから」と「もう一度 Publish を押して」を含む。
 
 `createSessionWatcher`（`test/session-watch.test.ts`。`watch` / `mkdir` / `setTimer` / `clearTimer` を差し替える）:
 - `start()` で `mkdir(dir)` → `watch(dir, …)` の順に呼ばれ、`active` が true。
@@ -260,5 +372,10 @@ export function createSessionWatcher(opts: SessionWatcherOptions): {
 - `start()` の完了前に `stop()` → 監視が残らない（`watch` を呼ばないか、呼んだハンドルが `close` される）。
 - `onChange` が throw → `onError` に渡り、その後の通知でも `onChange` が呼ばれる。
 
-SDK に依存する部分（PublishAction / MarkAction の再判定の呼び出し、setImage、最新の再判定だけを表示）は
-デコレーターのためユニットテストの対象外。実機で確かめる。
+SDK に依存する部分（PublishAction / MarkAction の再判定の呼び出し、setImage、最新の再判定だけを表示、
+Publish の押下での `liveBroadcastId` の更新）はデコレーターのためユニットテストの対象外。実機で確かめる:
+- 配信中に Publish → showAlert の後、キーが「配信中」の画像になり、PI に `PUBLISH_LIVE_MESSAGE` が出る。
+- その後 Mark を押す・JSON を手で保存する → 「配信中」のまま。
+- 配信を終えて Publish → 成功なら「反映済み」、配信以外の理由で失敗なら「反映できる」/「押せない」に戻る。
+- ネットワークを切って Publish → 「配信中」のまま。
+- プラグインを再起動 → 「反映できる」に戻る。
