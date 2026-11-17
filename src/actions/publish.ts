@@ -1,9 +1,11 @@
-import streamDeck, { action, type KeyDownEvent, SingletonAction } from "@elgato/streamdeck";
+import streamDeck, { action, type KeyDownEvent, SingletonAction, type WillAppearEvent, type WillDisappearEvent } from "@elgato/streamdeck";
 
-import { mergeIntoDescription, normalizeMarks, renderBlock, validateChapters } from "../chapters";
+import { isValidMarks, mergeIntoDescription, normalizeMarks, renderBlock, validateChapters } from "../chapters";
 import { loadConfig } from "../config";
 import { errorMessage, reportStatus } from "../status";
-import { latestSession, updateSession } from "../store";
+import { publishState, publishStateImage } from "../publish-state";
+import { createSessionWatcher } from "../session-watch";
+import { latestSession, sessionsDir, updateSession } from "../store";
 import { getVideo, parseIsoDuration, updateVideoSnippet } from "../youtube/api";
 
 class PublishError extends Error {}
@@ -15,6 +17,46 @@ class PublishError extends Error {}
 @action({ UUID: "com.vitivalkoinen.ytlivechapters.publish" })
 export class PublishAction extends SingletonAction {
 	#busy = false;
+	/** 最後に始めた再判定の通し番号 */
+	#refreshSeq = 0;
+	#watcher = createSessionWatcher({
+		dir: sessionsDir(),
+		onChange: () => void this.refresh(),
+		onError: (e) => streamDeck.logger.warn(`セッションフォルダの監視に失敗: ${errorMessage(e)}`),
+	});
+
+	override async onWillAppear(_ev: WillAppearEvent): Promise<void> {
+		await this.#watcher.start();
+		await this.refresh();
+	}
+
+	override onWillDisappear(ev: WillDisappearEvent): void {
+		// 消えるキー自身がまだ this.actions に残っていても、自分を除いて数える
+		if (![...this.actions].some((a) => a.id !== ev.action.id)) this.#watcher.stop();
+	}
+
+	/** 表示中の全 Publish キーの画像を、最新セッションの状態に合わせる。 */
+	async refresh(): Promise<void> {
+		const seq = ++this.#refreshSeq;
+		try {
+			if (![...this.actions].length) return;
+			const session = await latestSession().catch(() => null);
+			if (seq !== this.#refreshSeq) return;
+			const image = publishStateImage(publishState(session));
+			await Promise.all(
+				[...this.actions].map(async (a) => {
+					if (!a.isKey() || a.isInMultiAction()) return;
+					try {
+						await a.setImage(image);
+					} catch (e) {
+						streamDeck.logger.warn(`Publish キーの画像の設定に失敗: ${errorMessage(e)}`);
+					}
+				}),
+			);
+		} catch (e) {
+			streamDeck.logger.warn(`Publish キーの状態判定に失敗: ${errorMessage(e)}`);
+		}
+	}
 
 	override async onKeyDown(ev: KeyDownEvent): Promise<void> {
 		if (this.#busy) return;
@@ -28,6 +70,7 @@ export class PublishAction extends SingletonAction {
 			if (ev.action.isKey()) await ev.action.showAlert();
 			await reportStatus(`Publish 失敗: ${errorMessage(e)}`);
 		} finally {
+			await this.refresh();
 			this.#busy = false;
 		}
 	}
@@ -41,7 +84,9 @@ export class PublishAction extends SingletonAction {
 		if (!video) throw new PublishError(`動画 ${session.broadcastId} が見つかりません`);
 		if (video.snippet.liveBroadcastContent === "live") throw new PublishError("まだ配信中です。配信終了後に実行してください");
 
-		const chapters = normalizeMarks(session.marks, parseIsoDuration(video.contentDetails?.duration));
+		if (!isValidMarks(session.marks)) throw new PublishError("セッションのマークの形式が正しくありません");
+		const durationSec = parseIsoDuration(video.contentDetails?.duration);
+		const chapters = normalizeMarks(session.marks, durationSec);
 		const v = validateChapters(chapters);
 		if (!v.ok) throw new PublishError(v.reason);
 
@@ -57,6 +102,7 @@ export class PublishAction extends SingletonAction {
 			() => session,
 			(s) => {
 				s.publishedBlock = block;
+				s.durationSec = durationSec ?? null;
 			},
 		);
 		return `Publish 完了: 「${video.snippet.title}」に ${chapters.length} 個のチャプター`;

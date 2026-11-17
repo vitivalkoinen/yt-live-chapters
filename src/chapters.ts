@@ -78,6 +78,16 @@ export function normalizeMarks(marks: readonly Mark[], durationSec?: number): Ch
 	return kept.map((c, i) => ({ t: c.t, label: c.label || defaultLabel(i) }));
 }
 
+/** セッション JSON（手で編集されうる）のマークが Mark[] の形か確かめる。 */
+export function isValidMarks(value: unknown): value is Mark[] {
+	if (!Array.isArray(value)) return false;
+	return value.every((m) => {
+		if (typeof m !== "object" || m === null || Array.isArray(m)) return false;
+		const { t, label } = m as Record<string, unknown>;
+		return typeof t === "number" && Number.isFinite(t) && (label === undefined || label === null || typeof label === "string");
+	});
+}
+
 export type ValidationResult = { ok: true } | { ok: false; reason: string };
 
 /** YouTube のチャプター条件を満たしているか確認する。 */

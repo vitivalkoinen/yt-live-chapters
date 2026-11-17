@@ -13,6 +13,8 @@ const outDir = join(root, "com.vitivalkoinen.ytlivechapters.sdPlugin/imgs");
 const targets = [
 	["mark-key.svg", "actions/mark/key", 72, 144],
 	["publish-key.svg", "actions/publish/key", 72, 144],
+	["publish-key-disabled.svg", "actions/publish/key-disabled", 72, 144],
+	["publish-key-done.svg", "actions/publish/key-done", 72, 144],
 	["mark-icon.svg", "actions/mark/icon", 20, 40],
 	["publish-icon.svg", "actions/publish/icon", 20, 40],
 	["category-icon.svg", "plugin/category-icon", 28, 56],

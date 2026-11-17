@@ -16,6 +16,8 @@ export type Session = {
 	marks: Mark[];
 	/** 前回概要欄に書き込んだブロック。未反映なら null */
 	publishedBlock: string | null;
+	/** 最後に Publish が成功したときの動画の長さ（秒）。古いセッションには無い */
+	durationSec?: number | null;
 	/** 最後に API で「配信中」と確認できた時刻 (ISO 8601) */
 	lastConfirmedAt: string;
 };
@@ -41,7 +43,7 @@ export function dataDir(): string {
 	return path.join(process.env.XDG_DATA_HOME ?? path.join(os.homedir(), ".local", "share"), "yt-live-chapters");
 }
 
-const sessionsDir = () => path.join(dataDir(), "sessions");
+export const sessionsDir = () => path.join(dataDir(), "sessions");
 const tokenPath = () => path.join(dataDir(), "token.json");
 
 /** 書き込み途中で落ちても壊れないよう、一時ファイルに書いてから rename する。 */

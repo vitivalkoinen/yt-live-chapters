@@ -13,8 +13,11 @@ import { login, logout } from "./youtube/oauth";
 // トークンなどの秘密情報がログに出ないよう、trace にはしない
 streamDeck.logger.setLevel("info");
 
-streamDeck.actions.registerAction(new MarkAction());
-streamDeck.actions.registerAction(new PublishAction());
+const markAction = new MarkAction();
+const publishAction = new PublishAction();
+markAction.onMarked = () => void publishAction.refresh();
+streamDeck.actions.registerAction(markAction);
+streamDeck.actions.registerAction(publishAction);
 
 /** Property Inspector（ui/settings.html）からのメッセージ。仕様: docs/spec/settings.md */
 type PiMessage = { event: "getStatus" | "login" | "logout" | "openDataDir" };

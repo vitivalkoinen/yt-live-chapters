@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
+  <!-- Publish キー（押せない・灰色）: チャプターのリスト（時刻の短い線 + 本文の長い線）を上へ送る -->
+  <rect width="144" height="144" fill="#222222"/>
+  <g stroke-linecap="round" stroke-width="9">
+    <line x1="22" y1="40" x2="38" y2="40" stroke="#5a5a5a"/>
+    <line x1="50" y1="40" x2="84" y2="40" stroke="#6a6a6a"/>
+    <line x1="22" y1="66" x2="38" y2="66" stroke="#5a5a5a"/>
+    <line x1="50" y1="66" x2="84" y2="66" stroke="#6a6a6a"/>
+    <line x1="22" y1="92" x2="38" y2="92" stroke="#5a5a5a"/>
+    <line x1="50" y1="92" x2="84" y2="92" stroke="#6a6a6a"/>
+  </g>
+  <!-- 上向きの矢印 -->
+  <g stroke="#5a5a5a" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <line x1="112" y1="102" x2="112" y2="34"/>
+    <polyline points="94,52 112,32 130,52"/>
+  </g>
+</svg>

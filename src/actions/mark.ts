@@ -13,6 +13,9 @@ import { computeOffsetSec } from "../timing";
  */
 @action({ UUID: "com.vitivalkoinen.ytlivechapters.mark" })
 export class MarkAction extends SingletonAction {
+	/** Mark の記録が成功した後に呼ぶ（Publish キーの状態表示を判定し直す） */
+	onMarked: () => void = () => {};
+
 	override async onWillAppear(ev: WillAppearEvent): Promise<void> {
 		if (!ev.action.isKey()) return;
 		const s = await latestSession().catch(() => null);
@@ -42,6 +45,7 @@ export class MarkAction extends SingletonAction {
 					actualStartTime: live.actualStartTime,
 					marks: [],
 					publishedBlock: null,
+					durationSec: null,
 					lastConfirmedAt: nowIso,
 				}),
 				(s) => {
@@ -55,6 +59,7 @@ export class MarkAction extends SingletonAction {
 			);
 			const title = keyTitle(s);
 			await Promise.all([...this.actions].map((a) => (a.isKey() ? a.setTitle(title) : undefined)));
+			this.onMarked();
 			if (ev.action.isKey()) await ev.action.showOk();
 			await reportStatus(`Mark ${formatTimestamp(t)}（${s.marks.length} 件目${live.confirmed ? "" : "・キャッシュ使用"}）`);
 		} catch (e) {
