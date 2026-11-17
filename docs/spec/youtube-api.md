@@ -9,6 +9,8 @@
 | Publish: 概要欄を更新 | `PUT videos?part=snippet` | 50 units |
 
 既定のクォータは 1 日 10,000 units。Mark を 1 配信で数百回押しても問題にならない。
+クォータは Google Cloud のプロジェクト単位なので、内蔵の（作者の）クライアントを使う利用者全員で共有する。
+Publish 1 回は 51 units で、全員合わせて 1 日 190 回程度が上限（[build.md](build.md#google-cloud-側の運用作者のクライアント)）。
 
 ## 注意点
 

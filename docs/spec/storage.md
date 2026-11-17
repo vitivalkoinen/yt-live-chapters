@@ -14,10 +14,26 @@
 ## token.json
 
 ```json
-{ "access_token": "...", "refresh_token": "...", "expires_at": 1795000000000, "scope": "..." }
+{
+  "access_token": "...",
+  "refresh_token": "...",
+  "expires_at": 1795000000000,
+  "scope": "...",
+  "client_id": "123456789012-xxxxxxxx.apps.googleusercontent.com"
+}
 ```
 
-`expires_at` は access token の有効期限（epoch ms）。
+| 項目 | 意味 |
+| --- | --- |
+| `expires_at` | access token の有効期限（epoch ms） |
+| `scope` | 任意。Google が返した値 |
+| `client_id` | このトークンを発行したクライアントの ID。ログイン時に保存し、refresh では元の値を保つ |
+
+型（`src/store.ts` の `StoredToken`）では `client_id?: string`（任意）とする。この項目の無い古い `token.json` も読めること。
+読み込み（`loadToken`）は中身を検証しない。`client_id` の有無・一致は `src/client.ts` の `tokenMatchesClient` で判定し、
+無ければ未ログイン扱い（[oauth.md](oauth.md#トークンと発行元のクライアント)）。
+
+client secret は `token.json` に保存しない。
 
 ## sessions/&lt;broadcastId&gt;.json
 

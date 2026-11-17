@@ -19,9 +19,10 @@ YouTube Live の配信中に Stream Deck のボタンでタイムスタンプ（
 | [timing.md](timing.md) | 記録時刻の計算と遅延補正の考え方 |
 | [chapters.md](chapters.md) | チャプターの正規化・概要欄への書き込み規則 |
 | [youtube-api.md](youtube-api.md) | 使う API、クォータ、注意点 |
-| [oauth.md](oauth.md) | ログイン方式とトークン管理 |
+| [oauth.md](oauth.md) | ログイン方式、使うクライアントの決定、トークン管理 |
 | [storage.md](storage.md) | データフォルダとファイル形式 |
 | [settings.md](settings.md) | 設定画面（Property Inspector）と PI ⇔ プラグインのメッセージ |
+| [build.md](build.md) | ビルド、OAuth クライアントの埋め込み、配布物の扱い |
 | [roadmap.md](roadmap.md) | フェーズ 2 以降（自動チャプター） |
 
 利用者向けの説明は `README.md` と `docs/*.md`。spec は開発者向けで、動作の正とする。
