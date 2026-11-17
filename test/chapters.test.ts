@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import {
 	formatTimestamp,
+	isValidMarks,
 	mergeIntoDescription,
 	normalizeMarks,
 	renderBlock,
@@ -111,4 +112,42 @@ describe("mergeIntoDescription", () => {
 	it("5000 バイトを超えたら中止する", () => {
 		assert.equal(mergeIntoDescription("あ".repeat(1660), block).ok, false);
 	});
+});
+
+describe("isValidMarks", () => {
+	const M3 = [
+		{ t: 0, label: "a" },
+		{ t: 60, label: "b" },
+		{ t: 120, label: "c" },
+	];
+	it("空配列は true", () => assert.equal(isValidMarks([]), true));
+	it("正しいマークの配列は true", () => assert.equal(isValidMarks(M3), true));
+	it("label が無い要素は true", () => assert.equal(isValidMarks([{ t: 1 }]), true));
+	it("label が null の要素は true", () => assert.equal(isValidMarks([{ t: 1, label: null }]), true));
+	it("t が負でも true", () => assert.equal(isValidMarks([{ t: -5, label: "a" }]), true));
+	for (const [name, v] of [
+		["undefined", undefined],
+		["null", null],
+		["オブジェクト", {}],
+		["文字列", "x"],
+	] as const) {
+		it(`配列でない値（${name}）は false`, () => assert.equal(isValidMarks(v), false));
+	}
+	for (const [name, el] of [
+		["null", null],
+		["数", 1],
+		["配列", []],
+	] as const) {
+		it(`要素が ${name} なら false`, () => assert.equal(isValidMarks([{ t: 0, label: "a" }, el]), false));
+	}
+	for (const [name, t] of [
+		["文字列", "5"],
+		["NaN", Number.NaN],
+		["Infinity", Number.POSITIVE_INFINITY],
+		["無い", undefined],
+	] as const) {
+		it(`t が ${name} なら false`, () => assert.equal(isValidMarks([{ t, label: "a" }]), false));
+	}
+	it("label が数なら false", () => assert.equal(isValidMarks([{ t: 0, label: 1 }]), false));
+	it("label がオブジェクトなら false", () => assert.equal(isValidMarks([{ t: 0, label: {} }]), false));
 });

@@ -14,6 +14,7 @@ import {
 	loadToken,
 	saveSession,
 	saveToken,
+	sessionsDir as storeSessionsDir,
 	updateSession,
 	type Session,
 } from "../src/store.ts";
@@ -220,5 +221,37 @@ describe("latestSession", () => {
 		// 2026-11-17T10:30:00Z と同じ瞬間
 		await saveSession(session({ broadcastId: "jst", actualStartTime: "2026-11-17T19:30:00+09:00" }));
 		assert.equal((await latestSession())?.broadcastId, "jst");
+	});
+});
+
+describe("sessionsDir（export）", () => {
+	it("データフォルダの sessions を返す", () => {
+		assert.equal(storeSessionsDir(), sessionsDir());
+	});
+});
+
+describe("durationSec", () => {
+	it("durationSec を保存して読み戻せる", async () => {
+		await saveSession(session({ durationSec: 205 }));
+		assert.equal((await loadSession("abcdefghijk"))?.durationSec, 205);
+	});
+	it("durationSec が null のセッションも読み戻せる", async () => {
+		await saveSession(session({ durationSec: null }));
+		assert.equal((await loadSession("abcdefghijk"))?.durationSec, null);
+	});
+	it("durationSec の無い古いセッションも読める", async () => {
+		await mkdir(sessionsDir(), { recursive: true });
+		const old = session();
+		await writeFile(path.join(sessionsDir(), "abcdefghijk.json"), JSON.stringify(old));
+		assert.deepEqual(await loadSession("abcdefghijk"), old);
+	});
+	it("updateSession で durationSec を変えない mutate は今の値を保つ", async () => {
+		await saveSession(session({ durationSec: 205 }));
+		const r = await updateSession(
+			"abcdefghijk",
+			() => session(),
+			(s) => s.marks.push({ t: 1, label: "" }),
+		);
+		assert.equal(r.durationSec, 205);
 	});
 });
