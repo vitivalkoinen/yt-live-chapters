@@ -3,7 +3,7 @@
  * 仕様: docs/spec/actions.md (Mark)
  */
 import type { Config } from "./config";
-import { latestSession } from "./store";
+import { latestSession, type Session } from "./store";
 import { computeClockSkew } from "./timing";
 import { getActiveBroadcast, YouTubeApiError } from "./youtube/api";
 import { NotLoggedInError } from "./youtube/oauth";
@@ -19,6 +19,11 @@ export type LiveContext = {
 
 /** API が使えないときに、キャッシュしたセッションを信用する最大の経過時間 */
 export const CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+/** キャッシュしたセッションがまだ信用できるか（lastConfirmedAt がちょうど 12 時間前も含む）。 */
+export function isCacheFresh(s: Pick<Session, "lastConfirmedAt">, now: number = Date.now()): boolean {
+	return now - Date.parse(s.lastConfirmedAt) <= CACHE_MAX_AGE_MS;
+}
 
 export class NoActiveBroadcastError extends Error {
 	constructor() {
@@ -53,7 +58,7 @@ export async function resolveLive(cfg: Config, log: (msg: string) => void): Prom
 		log(`liveBroadcasts.list failed, falling back to cache: ${e}`);
 		if (memoryCache) return { ...memoryCache, confirmed: false };
 		const s = await latestSession();
-		if (s && Date.now() - Date.parse(s.lastConfirmedAt) < CACHE_MAX_AGE_MS) {
+		if (s && isCacheFresh(s)) {
 			return {
 				broadcastId: s.broadcastId,
 				title: s.title,

@@ -2,7 +2,7 @@ import streamDeck, { action, type KeyDownEvent, SingletonAction, type WillAppear
 
 import { formatTimestamp } from "../chapters";
 import { loadConfig } from "../config";
-import { CACHE_MAX_AGE_MS, resolveLive } from "../live";
+import { isCacheFresh, resolveLive } from "../live";
 import { errorMessage, reportStatus } from "../status";
 import { latestSession, type Session, updateSession } from "../store";
 import { computeOffsetSec } from "../timing";
@@ -16,7 +16,7 @@ export class MarkAction extends SingletonAction {
 	override async onWillAppear(ev: WillAppearEvent): Promise<void> {
 		if (!ev.action.isKey()) return;
 		const s = await latestSession().catch(() => null);
-		const recent = s && Date.now() - Date.parse(s.lastConfirmedAt) < CACHE_MAX_AGE_MS;
+		const recent = s && isCacheFresh(s);
 		await ev.action.setTitle(recent ? keyTitle(s) : "");
 	}
 
