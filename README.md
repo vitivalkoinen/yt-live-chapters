@@ -10,19 +10,28 @@ YouTube Live の配信中に Stream Deck のボタンを押して「ここから
 ## 必要なもの
 
 - Stream Deck アプリ 7.1 以上（Windows 10 以上 / macOS 12 以上）
-- YouTube Data API を使うための Google Cloud の OAuth クライアント（無料）
-  → 作り方: [docs/google-cloud-setup.md](docs/google-cloud-setup.md)
+- 配信に使う Google アカウント
+
+Google Cloud の設定は要りません（作者の設定を使います）。自分の Google Cloud の OAuth クライアントを使いたい場合だけ
+[docs/google-cloud-setup.md](docs/google-cloud-setup.md) を見てください。
 
 ## インストール
 
-まだ配布用のパッケージはありません。開発者向けの手順でビルドして入れてください（[開発](#開発)）。
+作者から受け取った `.streamDeckPlugin` ファイルをダブルクリックすると、Stream Deck アプリに追加されます。
+
+- このファイルは公開していません。**他の人に渡さないでください**（作者の Google Cloud の設定が入っているため）。
+- 自分でビルドする場合は [開発](#開発) を見てください。
 
 ## 初期設定
 
 1. Stream Deck アプリで「YT Live Chapters」の **Mark** と **Publish** をキーに置きます。
-2. どちらかのキーを選び、設定欄に **Client ID** と **Client Secret** を入力します。
-3. **ログイン** を押すとブラウザが開くので、配信に使う Google アカウントでログインして許可します。
+2. どちらかのキーを選び、設定欄の **ログイン** を押します。
+3. ブラウザが開くので、配信に使う Google アカウントでログインして許可します。
    「状態」が「ログイン済み」になれば完了です。
+
+ログインの途中で「このアプリは Google で確認されていません」と表示されることがあります。
+作者が個人で用意したもので Google の審査を受けていないためです。**詳細** → **（アプリ名）に移動** で進んでください。
+ログインできないとき（「アクセスをブロック」など）は作者に連絡してください（作者の側で、あなたのアカウントの登録が必要なことがあります）。
 
 ## 使い方
 
@@ -41,6 +50,7 @@ YouTube Live の配信中に Stream Deck のボタンを押して「ここから
 | --- | --- | --- |
 | 巻き戻し秒 | 5 | 押した位置より何秒前からチャプターを始めるか（反応の遅れの分） |
 | 遅延補正秒 | 0 | 記録とアーカイブのずれの補正。合わせ方: [docs/calibration.md](docs/calibration.md) |
+| 詳細設定（任意）: Client ID / Client Secret | 空 | 自分の OAuth クライアントを使う場合だけ入力します。空なら内蔵のものを使います。→ [docs/google-cloud-setup.md](docs/google-cloud-setup.md) |
 
 ### YouTube のチャプターの条件
 
@@ -50,8 +60,10 @@ YouTube Live の配信中に Stream Deck のボタンを押して「ここから
 
 ## 注意
 
-- Google Cloud の OAuth 同意画面が「テスト」のままだと、**7 日ごとにログインし直す**必要があります。
-  → [docs/google-cloud-setup.md](docs/google-cloud-setup.md#7-日ごとのログインをなくす)
+- 7 日ごとにログインが切れる場合は、Google Cloud 側の設定が「テスト」のままです。作者（自分のクライアントを使っている場合は自分）が
+  「本番」に切り替えると直ります。→ [docs/google-cloud-setup.md](docs/google-cloud-setup.md#7-日ごとのログインをなくす本番に公開する)
+- YouTube の API の 1 日の使用量の上限は、同じプラグインを使う全員で共有しています。Publish は 1 回でその約 0.5% を使うので、
+  必要なときだけ押してください（Mark はほとんど使いません）。
 - 概要欄にすでにチャプター（`00:00` で始まる行）がある動画には書き込みません。
 
 ## 開発
@@ -62,5 +74,10 @@ npm test
 npm run build
 npm run deploy   # WSL から Windows の Stream Deck へ配置
 ```
+
+ビルドすると、リポジトリ直下の `oauth-client.json`（git 管理外。Google Cloud からダウンロードした OAuth クライアントの JSON。
+見本は `oauth-client.example.json`）か、環境変数 `YTLC_OAUTH_CLIENT_ID` / `YTLC_OAUTH_CLIENT_SECRET` の値がプラグインに埋め込まれます。
+どちらも無ければ埋め込みなしでビルドされ、設定欄の詳細設定に入力して使います。
+埋め込んだビルド（`.streamDeckPlugin`）は client secret を含むので、渡す相手を限ってください。→ [docs/spec/build.md](docs/spec/build.md)
 
 開発の進め方と仕様は [CLAUDE.md](CLAUDE.md) と [docs/spec/](docs/spec/README.md) を参照してください。
