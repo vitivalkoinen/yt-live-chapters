@@ -26,7 +26,7 @@ YouTube Live の配信中に Stream Deck のボタンでタイムスタンプ（
 | [build.md](build.md) | ビルド、OAuth クライアントの埋め込み、配布物の扱い |
 | [roadmap.md](roadmap.md) | フェーズ 2 以降（自動チャプター） |
 
-利用者向けの説明は `README.md` と `docs/*.md`。spec は開発者向けで、動作の正とする。
+利用者向けの説明は `README.md` と `docs/*.md`。spec は開発者向けで、動作の正とする。決定の理由は [../adr/](../adr/README.md)。
 
 ## 識別子
 

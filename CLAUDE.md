@@ -54,6 +54,13 @@ YouTube Live の配信中に Stream Deck のボタンでタイムスタンプを
 | `README.md` | 利用者 | 概要、インストール、使い方の要点 |
 | `docs/*.md` | 利用者 | 詳しい手順（Google Cloud の設定、キャリブレーションなど） |
 | `docs/spec/` | 開発者 | 開発仕様。**動作の正はここ**。目次は `docs/spec/README.md` |
+| `docs/adr/` | 開発者 | ADR（決定の理由の記録）。一覧は `docs/adr/README.md` |
+
+## ADR
+
+- 方式の選択など、覆すと影響の大きい決定をしたら `docs/adr/` に ADR を足す。仕様は「どう動くか」、ADR は「なぜそう決めたか」。
+- 書き方は [docs/adr/adr-authoring.md](docs/adr/adr-authoring.md)、雛形は [docs/adr/000-format.md](docs/adr/000-format.md)。
+  既存の決定と食い違う変更の前に、関係する ADR を読む。ADR はドキュメントだけの変更として扱い、コミットは `docs(adr): ...`。
 
 ## コマンド
 
