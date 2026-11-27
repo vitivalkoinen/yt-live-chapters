@@ -39,5 +39,3 @@ global settings は書き込みのたびに全体を置き換えるため、両�
 ## Alternatives Considered
 
 - **global settings に保存する**: sdpi-components の書き戻しと競合してトークンが消えるため採らない。
-- **アクションごとの settings に保存する**: キーごとに分かれ、キーを消すと失われる。書き戻しの問題も同じ。
-- **OS の資格情報ストア（Windows の資格情報マネージャー、macOS のキーチェーン）**: OS ごとの実装やネイティブの依存が要り、配布物が複雑になるため、現時点では採らない。
